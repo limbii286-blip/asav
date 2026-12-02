@@ -140,20 +140,28 @@ export const TopBar: React.FC<TopBarProps> = ({
   const unreadCount = readAll ? 0 : alerts.length;
 
   return (
-    <header className="h-16 bg-[#0B2147] text-white border-b border-white/10 px-3 lg:px-6 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-20 shadow-sm">
+    <header className="h-14 sm:h-16 bg-[#0B2147] text-white border-b border-white/10 px-3 lg:px-6 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-20 shadow-sm">
       {/* Left: Mobile trigger + Breadcrumb */}
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
         <button
           onClick={onOpenMobileMenu}
-          className="lg:hidden p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white"
+          className="lg:hidden p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white active:scale-95 transition-transform"
           aria-label="Open menu"
         >
-          <Menu className="w-5 h-5" />
+          <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
         </button>
         <div className="min-w-0">
-          <h1 className="text-sm sm:text-base font-bold tracking-tight truncate text-white">
-            {routeTitle}
-          </h1>
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-sm sm:text-base font-bold tracking-tight truncate text-white">
+              {routeTitle}
+            </h1>
+            <span
+              className={`sm:hidden inline-block w-2 h-2 rounded-full shrink-0 ${
+                saveState === 'saving' ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400'
+              }`}
+              title={saveState === 'saving' ? t.saving : t.autoSaved}
+            />
+          </div>
           <p className="hidden sm:block text-[11px] text-slate-300 truncate">
             {t.brandName} · {t.portalSubtitle}
           </p>

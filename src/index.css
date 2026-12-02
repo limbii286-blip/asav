@@ -6,6 +6,7 @@
   html,
   body {
     overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {
@@ -14,9 +15,25 @@
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
   }
 
+  @media (max-width: 639px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+
   h1, h2, h3, h4 {
     font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
   }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 .tabular-nums {

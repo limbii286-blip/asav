@@ -22,6 +22,7 @@ import {
 import { LanguageContext, translations } from './i18n/translations';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopBar } from './components/layout/TopBar';
+import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { DashboardView } from './views/DashboardView';
 import { TransportView } from './views/TransportView';
 import { PaymentsView } from './views/PaymentsView';
@@ -687,6 +688,8 @@ export function ProtectedDashboard() {
           lowStockCount={lowStockCount}
           mobileOpen={mobileMenuOpen}
           onCloseMobile={() => setMobileMenuOpen(false)}
+          managerName={snapshot.companyProfile.managerName}
+          managerRole={managerRole}
           onLogout={handleLogout}
         />
 
@@ -707,7 +710,7 @@ export function ProtectedDashboard() {
             onLogout={handleLogout}
           />
 
-          <main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">
+          <main className="flex-1 p-3.5 sm:p-6 pb-24 lg:pb-6 max-w-[1600px] w-full mx-auto">
             {activeRoute === 'dashboard' && (
               <DashboardView
                 shipments={snapshot.shipments}
@@ -1086,11 +1089,17 @@ export function ProtectedDashboard() {
 
         {/* Toast Notification */}
         {toast && (
-          <div className="fixed bottom-5 right-5 z-50 bg-[#0B2147] text-white px-4 py-3 rounded-xl shadow-xl border border-white/15 flex items-center gap-2.5 text-xs font-semibold">
+          <div className="fixed bottom-20 lg:bottom-5 right-4 left-4 sm:left-auto sm:right-5 z-50 bg-[#0B2147] text-white px-4 py-3 rounded-xl shadow-xl border border-white/15 flex items-center gap-2.5 text-xs font-semibold">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>{toast}</span>
           </div>
         )}
+
+        <MobileBottomNav
+          activeRoute={activeRoute}
+          onNavigate={setActiveRoute}
+          onOpenMenu={() => setMobileMenuOpen(true)}
+        />
       </div>
     </LanguageContext.Provider>
   );

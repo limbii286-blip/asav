@@ -40,27 +40,27 @@ export const KpiCard: React.FC<KpiCardProps> = ({
   const styles = accentStyles[accent];
 
   return (
-    <div className="relative bg-white rounded-xl border border-slate-200/90 shadow-sm p-4 sm:p-5 overflow-hidden hover:shadow-md transition-shadow">
+    <div className="relative bg-white rounded-xl border border-slate-200/90 shadow-sm p-3.5 sm:p-5 overflow-hidden hover:shadow-md transition-shadow">
       <div className={`absolute top-0 left-0 right-0 h-1 ${styles.bar}`} />
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-2 sm:gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 leading-snug">
+          <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 leading-snug">
             {title}
           </p>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold text-slate-900 tabular-nums tracking-tight">
+          <div className="mt-1 sm:mt-1.5 flex items-baseline gap-1.5 sm:gap-2 flex-wrap">
+            <span className="text-lg sm:text-2xl font-extrabold text-slate-900 tabular-nums tracking-tight">
               {value}
             </span>
             {trend && (
-              <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">
+              <span className="text-[10px] sm:text-[11px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">
                 {trend}
               </span>
             )}
           </div>
-          <p className="mt-1 text-xs text-slate-500 leading-snug">{subtitle}</p>
+          <p className="mt-1 text-[11px] sm:text-xs text-slate-500 leading-snug">{subtitle}</p>
         </div>
-        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${styles.iconBg}`}>
-          <Icon className="w-5 h-5" />
+        <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${styles.iconBg}`}>
+          <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
         </div>
       </div>
     </div>

@@ -129,7 +129,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         <KpiCard
           title={lang === 'tr' ? 'Bekleyen Navlun Alacağı' : 'Pending Receivables'}
           value={formatTry(totals.receivables)}
@@ -261,7 +261,51 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Payment Cards */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {filtered.map((item) => (
+            <div key={item.id} className="p-4 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-xs font-bold text-[#0B2147]">{item.invoiceNo}</span>
+                <StatusBadge status={item.status} />
+              </div>
+              <div className="text-xs font-bold text-slate-900">{item.counterparty}</div>
+              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                <span>
+                  {t.categories[item.category]} · {item.dueDate}
+                </span>
+                <span
+                  className={`text-sm font-extrabold tabular-nums ${
+                    item.direction === 'receivable' ? 'text-emerald-700' : 'text-slate-900'
+                  }`}
+                >
+                  {item.direction === 'receivable' ? '+' : '-'}
+                  {formatTry(item.amountTry)}
+                </span>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                {item.status !== 'paid' && (
+                  <button
+                    onClick={() => onMarkPaid(item.id)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0B2147] text-white text-[11px] font-semibold"
+                  >
+                    <CheckCircle2 className="w-3 h-3" />
+                    {t.actions.markPaid}
+                  </button>
+                )}
+                <button
+                  onClick={() => openEdit(item)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-800 text-[11px] font-semibold"
+                >
+                  <Pencil className="w-3 h-3" />
+                  {t.edit}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">

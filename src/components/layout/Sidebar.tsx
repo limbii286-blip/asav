@@ -26,6 +26,8 @@ interface SidebarProps {
   lowStockCount: number;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  managerName?: string;
+  managerRole?: string;
   onLogout: () => void;
 }
 
@@ -37,6 +39,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   lowStockCount,
   mobileOpen,
   onCloseMobile,
+  managerName,
+  managerRole,
   onLogout,
 }) => {
   const { t } = useLanguage();
@@ -84,6 +88,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <AsavLogo />
         </button>
         <div className="mt-1 h-1 w-24 mx-auto rounded-full bg-gradient-to-r from-[#0B2147] via-[#A81B33] to-[#0B2147]" />
+        {managerName && (
+          <div className="lg:hidden mt-2.5 pt-2 border-t border-slate-100 text-center">
+            <div className="text-xs font-extrabold text-[#0B2147]">{managerName}</div>
+            {managerRole && <div className="text-[10.5px] text-slate-500">{managerRole}</div>}
+          </div>
+        )}
       </div>
 
       {/* Navigation List (Faithful to Wireframe Image 2) */}

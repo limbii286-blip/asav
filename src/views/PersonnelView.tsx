@@ -80,7 +80,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         <KpiCard
           title={lang === 'tr' ? 'Toplam Kayıtlı Kadro' : 'Total Roster'}
           value={`${personnel.length}`}
@@ -161,7 +161,43 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Personnel Cards */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {filtered.map((p) => (
+            <div key={p.id} className="p-4 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-bold text-slate-900">{p.name}</div>
+                  <div className="text-[11px] text-slate-500">
+                    {t.categories[p.role]} · <strong className="text-[#0B2147]">{p.assignedPlate}</strong>
+                  </div>
+                </div>
+                <StatusBadge status={p.status} />
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                <a href={`tel:${p.phone}`} className="text-[#0B2147] font-semibold flex items-center gap-1">
+                  <Phone className="w-3 h-3" />
+                  {p.phone}
+                </a>
+                <span className="tabular-nums">
+                  Takograf: {p.weeklyDriveHours}/{p.maxDriveHours} sa
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
+                <span>SRC: {p.srcExpiry}</span>
+                <button
+                  onClick={() => openEdit(p)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 font-semibold"
+                >
+                  <Pencil className="w-3 h-3" />
+                  {t.edit}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">

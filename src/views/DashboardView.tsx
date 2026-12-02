@@ -299,8 +299,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </div>
 
-      {/* Row 2: 4 Executive KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      {/* Row 2: 4 Executive KPI Cards (2x2 on Mobile) */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         <KpiCard
           title={t.dashboard.kpiFleetTitle}
           value="81,8%"
@@ -530,7 +530,53 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </button>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Mobile Native Shipment Cards */}
+          <div className="md:hidden divide-y divide-slate-100">
+            {filteredShipments.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => onSelectShipment(s)}
+                className="w-full text-left p-4 hover:bg-slate-50 active:bg-slate-100 transition-colors space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-bold text-[#0B2147]">{s.id}</span>
+                  <StatusBadge status={s.status} />
+                </div>
+                <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-[#A81B33] shrink-0" />
+                  <span className="truncate">
+                    {s.origin} → {s.destination}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-500">
+                  <span>
+                    <strong className="text-slate-800">{s.plate}</strong> · {s.driverName}
+                  </span>
+                  <span className="tabular-nums font-medium">{s.eta}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${
+                        s.status === 'delayed'
+                          ? 'bg-[#C41E3A]'
+                          : s.status === 'delivered'
+                          ? 'bg-emerald-500'
+                          : 'bg-[#0B2147]'
+                      }`}
+                      style={{ width: `${s.progressPct}%` }}
+                    />
+                  </div>
+                  <span className="text-[11px] font-bold text-slate-700 tabular-nums">
+                    %{s.progressPct}
+                  </span>
+                </div>
+              </button>
+            ))}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">

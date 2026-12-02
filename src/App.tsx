@@ -131,7 +131,7 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#061228] via-[#0B2147] to-[#071633] flex flex-col items-center justify-center p-4">
+    <div className="min-h-[100dvh] bg-gradient-to-br from-[#061228] via-[#0B2147] to-[#071633] flex flex-col items-center justify-center p-4">
       <div className="fixed top-5 right-5 flex items-center bg-[#06132B] rounded-lg p-0.5 border border-white/15 shadow-lg">
         <button
           type="button"
@@ -220,7 +220,7 @@ export function App() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#0B2147] hover:bg-[#13346B] disabled:opacity-60 text-white text-sm font-bold shadow-md transition-colors"
+              className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#0B2147] hover:bg-[#13346B] disabled:opacity-60 text-white text-sm font-bold shadow-md transition-all active:scale-[0.99]"
             >
               <span>{submitting ? t.submitting : t.submit}</span>
               <ArrowRight className="w-4 h-4" />

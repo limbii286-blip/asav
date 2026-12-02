@@ -12,12 +12,15 @@ export const Modal: React.FC<ModalProps> = ({ open, onClose, title, children }) 
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div
-        className="fixed inset-0 bg-slate-950/50 backdrop-blur-[2px]"
+        className="fixed inset-0 bg-slate-950/55 backdrop-blur-[2px]"
         onClick={onClose}
       />
-      <div className="relative z-10 w-full max-w-lg max-h-[90dvh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div className="relative z-10 w-full max-w-lg max-h-[90dvh] flex flex-col bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden pb-[env(safe-area-inset-bottom)]">
+        <div className="sm:hidden flex justify-center pt-2 pb-1 bg-[#0B2147]">
+          <span className="w-10 h-1 rounded-full bg-white/30" />
+        </div>
         <div className="px-5 py-3.5 sm:px-6 sm:py-4 bg-[#0B2147] text-white flex items-center justify-between shrink-0">
           <h3 className="text-sm sm:text-base font-bold truncate pr-2">{title}</h3>
           <button

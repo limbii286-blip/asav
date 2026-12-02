@@ -138,11 +138,11 @@ export const PartsView: React.FC<PartsViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Sub-navigation Tabs */}
-      <div className="bg-white rounded-xl border border-slate-200 p-2 flex flex-wrap items-center justify-between gap-3 shadow-sm">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="bg-white rounded-xl border border-slate-200 p-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-sm">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
           <button
             onClick={() => onNavigate('parts-filters')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
               activeSubRoute === 'parts-filters'
                 ? 'bg-[#0B2147] text-white'
                 : 'text-slate-600 hover:bg-slate-100'
@@ -153,7 +153,7 @@ export const PartsView: React.FC<PartsViewProps> = ({
           </button>
           <button
             onClick={() => onNavigate('parts-mechanical')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
               activeSubRoute === 'parts-mechanical'
                 ? 'bg-[#0B2147] text-white'
                 : 'text-slate-600 hover:bg-slate-100'
@@ -164,7 +164,7 @@ export const PartsView: React.FC<PartsViewProps> = ({
           </button>
           <button
             onClick={() => onNavigate('parts-requests')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
               activeSubRoute === 'parts-requests'
                 ? 'bg-[#0B2147] text-white'
                 : 'text-slate-600 hover:bg-slate-100'
@@ -245,7 +245,63 @@ export const PartsView: React.FC<PartsViewProps> = ({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Mobile Spare Parts Cards */}
+          <div className="md:hidden divide-y divide-slate-100">
+            {visibleParts.map((part) => {
+              const isLow = part.stock <= part.minStock;
+              return (
+                <div key={part.id} className="p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-bold text-[#0B2147]">{part.sku}</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full font-bold tabular-nums text-[11px] ${
+                        isLow
+                          ? 'bg-red-50 text-red-700 border border-red-200'
+                          : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      }`}
+                    >
+                      {part.stock} / min {part.minStock}
+                    </span>
+                  </div>
+                  <div className="text-xs font-bold text-slate-900">
+                    {lang === 'tr' ? part.nameTr : part.nameEn}
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-500">
+                    <span>
+                      Raf: <strong className="font-mono text-slate-700">{part.binLocation}</strong>
+                    </span>
+                    <span className="font-bold text-slate-900 tabular-nums">
+                      {formatTry(part.unitPriceTry)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-end gap-1.5 pt-1">
+                    <button
+                      onClick={() => onAdjustStock(part.id, -1)}
+                      disabled={part.stock <= 0}
+                      className="p-2 rounded-lg border border-slate-200 hover:bg-slate-100 disabled:opacity-40"
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => onAdjustStock(part.id, 5)}
+                      className="px-3 py-1.5 rounded-lg bg-[#0B2147] text-white text-xs font-semibold inline-flex items-center gap-0.5"
+                    >
+                      <Plus className="w-3.5 h-3.5" />5
+                    </button>
+                    <button
+                      onClick={() => openEditPart(part)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-800 text-xs font-semibold"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      {t.edit}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
