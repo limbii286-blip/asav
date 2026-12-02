@@ -698,6 +698,92 @@ export function ProtectedDashboard() {
     notify(lang === 'tr' ? 'Trio telemetri verileri güncellendi.' : 'Trio telemetry refreshed.');
   };
 
+  // --- Bulk Excel / CSV Import Handlers ---
+  const handleImportShipments = async (items: Shipment[], mode: 'append' | 'replace') => {
+    if (!snapshotRef.current) return;
+    const current = snapshotRef.current;
+    const next = mode === 'replace' ? items : [...items, ...current.shipments];
+    await persistSnapshot({ ...current, shipments: next });
+    notify(
+      lang === 'tr'
+        ? `${items.length} sefer kaydı Excel’den aktarıldı.`
+        : `${items.length} shipments imported from Excel.`
+    );
+  };
+
+  const handleImportVehicles = async (items: Vehicle[], mode: 'append' | 'replace') => {
+    if (!snapshotRef.current) return;
+    const current = snapshotRef.current;
+    const enriched = items.map(enrichVehicleTelemetry);
+    const next = mode === 'replace' ? enriched : [...enriched, ...current.vehicles];
+    await persistSnapshot({ ...current, vehicles: next });
+    notify(
+      lang === 'tr'
+        ? `${items.length} araç kaydı Excel’den aktarıldı.`
+        : `${items.length} vehicles imported from Excel.`
+    );
+  };
+
+  const handleImportPayments = async (items: PaymentItem[], mode: 'append' | 'replace') => {
+    if (!snapshotRef.current) return;
+    const current = snapshotRef.current;
+    const next = mode === 'replace' ? items : [...items, ...current.payments];
+    await persistSnapshot({ ...current, payments: next });
+    notify(
+      lang === 'tr'
+        ? `${items.length} finans kaydı Excel’den aktarıldı.`
+        : `${items.length} payments imported from Excel.`
+    );
+  };
+
+  const handleImportPersonnel = async (items: Personnel[], mode: 'append' | 'replace') => {
+    if (!snapshotRef.current) return;
+    const current = snapshotRef.current;
+    const next = mode === 'replace' ? items : [...items, ...current.personnel];
+    await persistSnapshot({ ...current, personnel: next });
+    notify(
+      lang === 'tr'
+        ? `${items.length} personel kaydı Excel’den aktarıldı.`
+        : `${items.length} personnel imported from Excel.`
+    );
+  };
+
+  const handleImportCompliance = async (items: ComplianceItem[], mode: 'append' | 'replace') => {
+    if (!snapshotRef.current) return;
+    const current = snapshotRef.current;
+    const next = mode === 'replace' ? items : [...items, ...current.compliance];
+    await persistSnapshot({ ...current, compliance: next });
+    notify(
+      lang === 'tr'
+        ? `${items.length} evrak / poliçe Excel’den aktarıldı.`
+        : `${items.length} compliance records imported from Excel.`
+    );
+  };
+
+  const handleImportTaxSgk = async (items: TaxSgkItem[], mode: 'append' | 'replace') => {
+    if (!snapshotRef.current) return;
+    const current = snapshotRef.current;
+    const next = mode === 'replace' ? items : [...items, ...current.taxSgk];
+    await persistSnapshot({ ...current, taxSgk: next });
+    notify(
+      lang === 'tr'
+        ? `${items.length} beyanname kaydı Excel’den aktarıldı.`
+        : `${items.length} tax filings imported from Excel.`
+    );
+  };
+
+  const handleImportParts = async (items: SparePart[], mode: 'append' | 'replace') => {
+    if (!snapshotRef.current) return;
+    const current = snapshotRef.current;
+    const next = mode === 'replace' ? items : [...items, ...current.parts];
+    await persistSnapshot({ ...current, parts: next });
+    notify(
+      lang === 'tr'
+        ? `${items.length} parça kaydı Excel’den aktarıldı.`
+        : `${items.length} spare parts imported from Excel.`
+    );
+  };
+
   const handleExportFullExcel = () => {
     if (!snapshotRef.current) return;
     exportFullOperationsWorkbook(snapshotRef.current, lang);
@@ -793,6 +879,8 @@ export function ProtectedDashboard() {
                 onCreateVehicle={handleCreateVehicle}
                 onUpdateVehicle={handleUpdateVehicle}
                 onDeleteVehicle={handleDeleteVehicle}
+                onImportShipments={handleImportShipments}
+                onImportVehicles={handleImportVehicles}
               />
             )}
 
@@ -821,6 +909,7 @@ export function ProtectedDashboard() {
                 onCreatePayment={handleCreatePayment}
                 onUpdatePayment={handleUpdatePayment}
                 onDeletePayment={handleDeletePayment}
+                onImportPayments={handleImportPayments}
               />
             )}
 
@@ -830,6 +919,7 @@ export function ProtectedDashboard() {
                 onCreatePersonnel={handleCreatePersonnel}
                 onUpdatePersonnel={handleUpdatePersonnel}
                 onDeletePersonnel={handleDeletePersonnel}
+                onImportPersonnel={handleImportPersonnel}
               />
             )}
 
@@ -841,6 +931,7 @@ export function ProtectedDashboard() {
                 onCreateCompliance={handleCreateCompliance}
                 onUpdateCompliance={handleUpdateCompliance}
                 onDeleteCompliance={handleDeleteCompliance}
+                onImportCompliance={handleImportCompliance}
               />
             )}
 
@@ -851,6 +942,7 @@ export function ProtectedDashboard() {
                 onCreateTaxSgk={handleCreateTaxSgk}
                 onUpdateTaxSgk={handleUpdateTaxSgk}
                 onDeleteTaxSgk={handleDeleteTaxSgk}
+                onImportTaxSgk={handleImportTaxSgk}
               />
             )}
 
@@ -871,6 +963,7 @@ export function ProtectedDashboard() {
                 onDeletePart={handleDeletePart}
                 onUpdatePartRequestStatus={handleUpdatePartRequestStatus}
                 onDeletePartRequest={handleDeletePartRequest}
+                onImportParts={handleImportParts}
               />
             )}
 

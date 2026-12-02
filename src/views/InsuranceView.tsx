@@ -8,11 +8,13 @@ import {
   Pencil,
   Trash2,
   FileSpreadsheet,
+  Upload,
 } from 'lucide-react';
 import { ComplianceItem, ComplianceType } from '../types';
 import { formatTry, useLanguage } from '../i18n/translations';
 import { KpiCard } from '../components/common/KpiCard';
 import { Modal } from '../components/common/Modal';
+import { ExcelImportModal } from '../components/common/ExcelImportModal';
 import { exportSheetToExcel } from '../utils/excel';
 
 interface InsuranceViewProps {
@@ -22,6 +24,7 @@ interface InsuranceViewProps {
   onCreateCompliance: (payload: Omit<ComplianceItem, 'id'>) => void;
   onUpdateCompliance: (id: string, patch: Partial<ComplianceItem>) => void;
   onDeleteCompliance: (id: string) => void;
+  onImportCompliance: (items: ComplianceItem[], mode: 'append' | 'replace') => Promise<void>;
 }
 
 const emptyCompliance: Omit<ComplianceItem, 'id'> = {
@@ -43,10 +46,12 @@ export const InsuranceView: React.FC<InsuranceViewProps> = ({
   onCreateCompliance,
   onUpdateCompliance,
   onDeleteCompliance,
+  onImportCompliance,
 }) => {
   const { lang, t } = useLanguage();
   const [typeFilter, setTypeFilter] = useState<'all' | ComplianceType>('all');
   const [modalOpen, setModalOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<Omit<ComplianceItem, 'id'>>(emptyCompliance);
 
@@ -143,7 +148,14 @@ export const InsuranceView: React.FC<InsuranceViewProps> = ({
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setImportOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0B2147] text-xs font-bold shadow-sm transition-colors"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              {t.importExcel}
+            </button>
             <button
               onClick={() =>
                 exportSheetToExcel(
@@ -180,8 +192,18 @@ export const InsuranceView: React.FC<InsuranceViewProps> = ({
         {/* Mobile Compliance Cards */}
         <div className="md:hidden divide-y divide-slate-100">
           {sorted.length === 0 ? (
-            <div className="p-8 text-center text-xs text-slate-400">
-              {lang === 'tr' ? 'Henüz kayıtlı evrak / poliçe bulunmuyor.' : 'No compliance records yet.'}
+            <div className="p-8 text-center space-y-3">
+              <p className="text-xs text-slate-400">
+                {lang === 'tr' ? 'Henüz kayıtlı evrak / poliçe bulunmuyor.' : 'No compliance records yet.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setImportOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0B2147] text-white text-xs font-bold"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                {t.importExcel}
+              </button>
             </div>
           ) : (
             sorted.map((item) => (
@@ -445,6 +467,14 @@ export const InsuranceView: React.FC<InsuranceViewProps> = ({
           </div>
         </form>
       </Modal>
+
+      <ExcelImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        entity="compliance"
+        title={`${t.importExcel} · ${t.nav.insurance}`}
+        onImport={(list, mode) => onImportCompliance(list as ComplianceItem[], mode)}
+      />
     </div>
   );
 };

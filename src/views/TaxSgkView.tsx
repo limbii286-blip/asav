@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Landmark, CheckCircle2, Clock, RefreshCw, Plus, Pencil, Trash2, FileSpreadsheet } from 'lucide-react';
+import { Landmark, CheckCircle2, Clock, RefreshCw, Plus, Pencil, Trash2, FileSpreadsheet, Upload } from 'lucide-react';
 import { TaxCategory, TaxSgkItem, TaxStatus } from '../types';
 import { formatTry, useLanguage } from '../i18n/translations';
 import { KpiCard } from '../components/common/KpiCard';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
+import { ExcelImportModal } from '../components/common/ExcelImportModal';
 import { exportSheetToExcel } from '../utils/excel';
 
 interface TaxSgkViewProps {
@@ -13,6 +14,7 @@ interface TaxSgkViewProps {
   onCreateTaxSgk: (payload: Omit<TaxSgkItem, 'id'>) => void;
   onUpdateTaxSgk: (id: string, patch: Partial<TaxSgkItem>) => void;
   onDeleteTaxSgk: (id: string) => void;
+  onImportTaxSgk: (items: TaxSgkItem[], mode: 'append' | 'replace') => Promise<void>;
 }
 
 const emptyTax: Omit<TaxSgkItem, 'id'> = {
@@ -33,9 +35,11 @@ export const TaxSgkView: React.FC<TaxSgkViewProps> = ({
   onCreateTaxSgk,
   onUpdateTaxSgk,
   onDeleteTaxSgk,
+  onImportTaxSgk,
 }) => {
   const { lang, t } = useLanguage();
   const [modalOpen, setModalOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<Omit<TaxSgkItem, 'id'>>(emptyTax);
 
@@ -127,7 +131,14 @@ export const TaxSgkView: React.FC<TaxSgkViewProps> = ({
                 : 'Track filing status from accountant preparation to treasury settlement'}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setImportOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0B2147] text-xs font-bold shadow-sm transition-colors"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              {t.importExcel}
+            </button>
             <button
               onClick={() =>
                 exportSheetToExcel(
@@ -161,8 +172,18 @@ export const TaxSgkView: React.FC<TaxSgkViewProps> = ({
         {/* Mobile Tax & SGK Cards */}
         <div className="md:hidden divide-y divide-slate-100">
           {items.length === 0 ? (
-            <div className="p-8 text-center text-xs text-slate-400">
-              {lang === 'tr' ? 'Henüz kayıtlı beyanname / prim bulunmuyor.' : 'No tax or SGK filings recorded yet.'}
+            <div className="p-8 text-center space-y-3">
+              <p className="text-xs text-slate-400">
+                {lang === 'tr' ? 'Henüz kayıtlı beyanname / prim bulunmuyor.' : 'No tax or SGK filings recorded yet.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setImportOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0B2147] text-white text-xs font-bold"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                {t.importExcel}
+              </button>
             </div>
           ) : (
             items.map((item) => (
@@ -402,6 +423,14 @@ export const TaxSgkView: React.FC<TaxSgkViewProps> = ({
           </div>
         </form>
       </Modal>
+
+      <ExcelImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        entity="taxSgk"
+        title={`${t.importExcel} · ${t.nav.taxSgk}`}
+        onImport={(list, mode) => onImportTaxSgk(list as TaxSgkItem[], mode)}
+      />
     </div>
   );
 };

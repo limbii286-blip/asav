@@ -9,6 +9,7 @@ import {
   Pencil,
   Trash2,
   FileSpreadsheet,
+  Upload,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -30,6 +31,7 @@ import { formatTry, useLanguage } from '../i18n/translations';
 import { KpiCard } from '../components/common/KpiCard';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
+import { ExcelImportModal } from '../components/common/ExcelImportModal';
 import { exportSheetToExcel } from '../utils/excel';
 
 interface PaymentsViewProps {
@@ -39,6 +41,7 @@ interface PaymentsViewProps {
   onCreatePayment: (payload: Omit<PaymentItem, 'id'>) => void;
   onUpdatePayment: (id: string, patch: Partial<PaymentItem>) => void;
   onDeletePayment: (id: string) => void;
+  onImportPayments: (items: PaymentItem[], mode: 'append' | 'replace') => Promise<void>;
 }
 
 const emptyPayment: Omit<PaymentItem, 'id'> = {
@@ -58,11 +61,13 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
   onCreatePayment,
   onUpdatePayment,
   onDeletePayment,
+  onImportPayments,
 }) => {
   const { lang, t } = useLanguage();
   const [statusFilter, setStatusFilter] = useState<'all' | PaymentStatus>('all');
   const [dirFilter, setDirFilter] = useState<'all' | 'receivable' | 'payable'>('all');
   const [modalOpen, setModalOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<Omit<PaymentItem, 'id'>>(emptyPayment);
 
@@ -256,7 +261,14 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
             ))}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setImportOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0B2147] text-xs font-bold shadow-sm transition-colors"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              {t.importExcel}
+            </button>
             <button
               onClick={() =>
                 exportSheetToExcel(
@@ -291,8 +303,18 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
         {/* Mobile Payment Cards */}
         <div className="md:hidden divide-y divide-slate-100">
           {filtered.length === 0 ? (
-            <div className="p-8 text-center text-xs text-slate-400">
-              {lang === 'tr' ? 'Henüz kayıtlı ödeme / fatura bulunmuyor.' : 'No payment records yet.'}
+            <div className="p-8 text-center space-y-3">
+              <p className="text-xs text-slate-400">
+                {lang === 'tr' ? 'Henüz kayıtlı ödeme / fatura bulunmuyor.' : 'No payment records yet.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setImportOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0B2147] text-white text-xs font-bold"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                {t.importExcel}
+              </button>
             </div>
           ) : (
             filtered.map((item) => (
@@ -534,6 +556,14 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
           </div>
         </form>
       </Modal>
+
+      <ExcelImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        entity="payments"
+        title={`${t.importExcel} · ${t.nav.payments}`}
+        onImport={(items, mode) => onImportPayments(items as PaymentItem[], mode)}
+      />
     </div>
   );
 };

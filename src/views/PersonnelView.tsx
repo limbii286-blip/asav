@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Users, Truck, Wrench, Briefcase, Phone, Plus, Pencil, Trash2, FileSpreadsheet } from 'lucide-react';
+import { Users, Truck, Wrench, Briefcase, Phone, Plus, Pencil, Trash2, FileSpreadsheet, Upload } from 'lucide-react';
 import { Personnel, PersonnelRole, PersonnelStatus } from '../types';
 import { useLanguage } from '../i18n/translations';
 import { KpiCard } from '../components/common/KpiCard';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
+import { ExcelImportModal } from '../components/common/ExcelImportModal';
 import { exportSheetToExcel } from '../utils/excel';
 
 interface PersonnelViewProps {
@@ -12,6 +13,7 @@ interface PersonnelViewProps {
   onCreatePersonnel: (payload: Omit<Personnel, 'id'>) => void;
   onUpdatePersonnel: (id: string, patch: Partial<Personnel>) => void;
   onDeletePersonnel: (id: string) => void;
+  onImportPersonnel: (items: Personnel[], mode: 'append' | 'replace') => Promise<void>;
 }
 
 const emptyPerson: Omit<Personnel, 'id'> = {
@@ -32,10 +34,12 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
   onCreatePersonnel,
   onUpdatePersonnel,
   onDeletePersonnel,
+  onImportPersonnel,
 }) => {
   const { lang, t } = useLanguage();
   const [roleFilter, setRoleFilter] = useState<'all' | PersonnelRole>('all');
   const [modalOpen, setModalOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<Omit<Personnel, 'id'>>(emptyPerson);
 
@@ -128,7 +132,14 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setImportOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0B2147] text-xs font-bold shadow-sm transition-colors"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              {t.importExcel}
+            </button>
             <button
               onClick={() =>
                 exportSheetToExcel(
@@ -164,8 +175,18 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
         {/* Mobile Personnel Cards */}
         <div className="md:hidden divide-y divide-slate-100">
           {filtered.length === 0 ? (
-            <div className="p-8 text-center text-xs text-slate-400">
-              {lang === 'tr' ? 'Henüz kayıtlı personel bulunmuyor.' : 'No personnel recorded yet.'}
+            <div className="p-8 text-center space-y-3">
+              <p className="text-xs text-slate-400">
+                {lang === 'tr' ? 'Henüz kayıtlı personel bulunmuyor.' : 'No personnel recorded yet.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setImportOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0B2147] text-white text-xs font-bold"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                {t.importExcel}
+              </button>
             </div>
           ) : (
             filtered.map((p) => (
@@ -415,6 +436,14 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
           </div>
         </form>
       </Modal>
+
+      <ExcelImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        entity="personnel"
+        title={`${t.importExcel} · ${t.nav.personnel}`}
+        onImport={(items, mode) => onImportPersonnel(items as Personnel[], mode)}
+      />
     </div>
   );
 };

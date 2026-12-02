@@ -11,6 +11,7 @@ import {
   Trash2,
   RefreshCw,
   FileSpreadsheet,
+  Upload,
 } from 'lucide-react';
 import {
   NavRoute,
@@ -24,6 +25,7 @@ import {
 import { formatTry, useLanguage } from '../i18n/translations';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
+import { ExcelImportModal } from '../components/common/ExcelImportModal';
 import { exportSheetToExcel } from '../utils/excel';
 
 interface PartsViewProps {
@@ -40,6 +42,7 @@ interface PartsViewProps {
   onDeletePart: (id: string) => void;
   onUpdatePartRequestStatus: (id: string, status: PartRequestStatus) => void;
   onDeletePartRequest: (id: string) => void;
+  onImportParts: (items: SparePart[], mode: 'append' | 'replace') => Promise<void>;
 }
 
 const emptyPart: Omit<SparePart, 'id'> = {
@@ -69,10 +72,12 @@ export const PartsView: React.FC<PartsViewProps> = ({
   onDeletePart,
   onUpdatePartRequestStatus,
   onDeletePartRequest,
+  onImportParts,
 }) => {
   const { lang, t } = useLanguage();
   const [search, setSearch] = useState('');
   const [issueModalOpen, setIssueModalOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [selectedSku, setSelectedSku] = useState(parts[0]?.sku || '');
   const [selectedPlate, setSelectedPlate] = useState(vehicles[0]?.plate || '');
   const [issueQty, setIssueQty] = useState(1);
@@ -190,6 +195,15 @@ export const PartsView: React.FC<PartsViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {activeSubRoute !== 'parts-requests' && (
+            <button
+              onClick={() => setImportOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0B2147] text-xs font-bold shadow-sm transition-colors"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              {t.importExcel}
+            </button>
+          )}
           <button
             onClick={() =>
               exportSheetToExcel(
@@ -262,8 +276,18 @@ export const PartsView: React.FC<PartsViewProps> = ({
           {/* Mobile Spare Parts Cards */}
           <div className="md:hidden divide-y divide-slate-100">
             {visibleParts.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-400">
-                {lang === 'tr' ? 'Henüz kayıtlı yedek parça bulunmuyor.' : 'No spare parts recorded yet.'}
+              <div className="p-8 text-center space-y-3">
+                <p className="text-xs text-slate-400">
+                  {lang === 'tr' ? 'Henüz kayıtlı yedek parça bulunmuyor.' : 'No spare parts recorded yet.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setImportOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0B2147] text-white text-xs font-bold"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  {t.importExcel}
+                </button>
               </div>
             ) : (
               visibleParts.map((part) => {
@@ -776,6 +800,15 @@ export const PartsView: React.FC<PartsViewProps> = ({
           </div>
         </form>
       </Modal>
+
+      <ExcelImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        entity="parts"
+        defaultPartCategory={activeSubRoute === 'parts-mechanical' ? 'brake' : 'filter'}
+        title={`${t.importExcel} · ${t.nav.parts}`}
+        onImport={(list, mode) => onImportParts(list as SparePart[], mode)}
+      />
     </div>
   );
 };
