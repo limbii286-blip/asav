@@ -16,14 +16,14 @@ interface TaxSgkViewProps {
 }
 
 const emptyTax: Omit<TaxSgkItem, 'id'> = {
-  code: 'KDV-1-1226',
+  code: '',
   titleTr: '',
   titleEn: '',
   category: 'kdv',
-  period: 'Aralık 2026',
-  dueDate: '28.12.2026',
-  daysRemaining: 26,
-  amountTry: 50000,
+  period: '',
+  dueDate: '',
+  daysRemaining: 0,
+  amountTry: 0,
   status: 'preparing',
 };
 
@@ -84,7 +84,7 @@ export const TaxSgkView: React.FC<TaxSgkViewProps> = ({
     <div className="space-y-5">
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         <KpiCard
-          title={lang === 'tr' ? 'Aralık Ödenecek SGK & Vergi' : 'Pending SGK & Tax'}
+          title={lang === 'tr' ? 'Ödenecek SGK & Vergi' : 'Pending SGK & Tax'}
           value={formatTry(openTotal)}
           subtitle={lang === 'tr' ? 'Açık beyanname ve primler' : 'Open declarations & premiums'}
           icon={Landmark}
@@ -160,43 +160,49 @@ export const TaxSgkView: React.FC<TaxSgkViewProps> = ({
 
         {/* Mobile Tax & SGK Cards */}
         <div className="md:hidden divide-y divide-slate-100">
-          {items.map((item) => (
-            <div key={item.id} className="p-4 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-xs font-bold text-[#0B2147]">{item.code}</span>
-                <StatusBadge status={item.status} />
-              </div>
-              <div className="text-xs font-semibold text-slate-900">
-                {lang === 'tr' ? item.titleTr : item.titleEn}
-              </div>
-              <div className="flex items-center justify-between text-[11px] text-slate-500">
-                <span>
-                  {item.period} · {item.dueDate}
-                </span>
-                <span className="text-sm font-extrabold text-slate-900 tabular-nums">
-                  {formatTry(item.amountTry)}
-                </span>
-              </div>
-              <div className="flex items-center justify-end gap-2 pt-1">
-                {item.status !== 'paid' && (
-                  <button
-                    onClick={() => onCycleStatus(item.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0B2147] text-white text-[11px] font-semibold"
-                  >
-                    <RefreshCw className="w-3 h-3" />
-                    {t.actions.advanceStatus}
-                  </button>
-                )}
-                <button
-                  onClick={() => openEdit(item)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-800 text-[11px] font-semibold"
-                >
-                  <Pencil className="w-3 h-3" />
-                  {t.edit}
-                </button>
-              </div>
+          {items.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-400">
+              {lang === 'tr' ? 'Henüz kayıtlı beyanname / prim bulunmuyor.' : 'No tax or SGK filings recorded yet.'}
             </div>
-          ))}
+          ) : (
+            items.map((item) => (
+              <div key={item.id} className="p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-bold text-[#0B2147]">{item.code}</span>
+                  <StatusBadge status={item.status} />
+                </div>
+                <div className="text-xs font-semibold text-slate-900">
+                  {lang === 'tr' ? item.titleTr : item.titleEn}
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-500">
+                  <span>
+                    {item.period} · {item.dueDate}
+                  </span>
+                  <span className="text-sm font-extrabold text-slate-900 tabular-nums">
+                    {formatTry(item.amountTry)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  {item.status !== 'paid' && (
+                    <button
+                      onClick={() => onCycleStatus(item.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0B2147] text-white text-[11px] font-semibold"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      {t.actions.advanceStatus}
+                    </button>
+                  )}
+                  <button
+                    onClick={() => openEdit(item)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-800 text-[11px] font-semibold"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    {t.edit}
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
         </div>
 
         <div className="hidden md:block overflow-x-auto">
@@ -212,55 +218,63 @@ export const TaxSgkView: React.FC<TaxSgkViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {items.map((item) => (
-                <tr key={item.id} className="hover:bg-slate-50">
-                  <td className="py-3.5 px-4">
-                    <div className="font-mono font-bold text-[#0B2147]">{item.code}</div>
-                    <div className="text-slate-700 font-medium mt-0.5">
-                      {lang === 'tr' ? item.titleTr : item.titleEn}
-                    </div>
-                  </td>
-                  <td className="py-3.5 px-4 text-slate-700 font-medium">{item.period}</td>
-                  <td className="py-3.5 px-4 tabular-nums">
-                    <div>{item.dueDate}</div>
-                    {item.status !== 'paid' && (
-                      <div
-                        className={`text-[11px] font-semibold ${
-                          item.daysRemaining <= 5 ? 'text-[#C41E3A]' : 'text-slate-500'
-                        }`}
-                      >
-                        {item.daysRemaining} {lang === 'tr' ? 'gün kaldı' : 'days left'}
-                      </div>
-                    )}
-                  </td>
-                  <td className="py-3.5 px-4 font-bold text-slate-900 tabular-nums">
-                    {formatTry(item.amountTry)}
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <StatusBadge status={item.status} />
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <div className="inline-flex items-center gap-1.5">
-                      {item.status !== 'paid' && (
-                        <button
-                          onClick={() => onCycleStatus(item.id)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0B2147] hover:bg-[#13346B] text-white text-[11px] font-semibold transition-colors"
-                        >
-                          <RefreshCw className="w-3 h-3" />
-                          {t.actions.advanceStatus}
-                        </button>
-                      )}
-                      <button
-                        onClick={() => openEdit(item)}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold"
-                      >
-                        <Pencil className="w-3 h-3" />
-                        {t.edit}
-                      </button>
-                    </div>
+              {items.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-10 px-4 text-center text-xs text-slate-400">
+                    {lang === 'tr' ? 'Henüz kayıtlı beyanname / prim bulunmuyor.' : 'No tax or SGK filings recorded yet.'}
                   </td>
                 </tr>
-              ))}
+              ) : (
+                items.map((item) => (
+                  <tr key={item.id} className="hover:bg-slate-50">
+                    <td className="py-3.5 px-4">
+                      <div className="font-mono font-bold text-[#0B2147]">{item.code}</div>
+                      <div className="text-slate-700 font-medium mt-0.5">
+                        {lang === 'tr' ? item.titleTr : item.titleEn}
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-700 font-medium">{item.period}</td>
+                    <td className="py-3.5 px-4 tabular-nums">
+                      <div>{item.dueDate}</div>
+                      {item.status !== 'paid' && (
+                        <div
+                          className={`text-[11px] font-semibold ${
+                            item.daysRemaining <= 5 ? 'text-[#C41E3A]' : 'text-slate-500'
+                          }`}
+                        >
+                          {item.daysRemaining} {lang === 'tr' ? 'gün kaldı' : 'days left'}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-3.5 px-4 font-bold text-slate-900 tabular-nums">
+                      {formatTry(item.amountTry)}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <StatusBadge status={item.status} />
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="inline-flex items-center gap-1.5">
+                        {item.status !== 'paid' && (
+                          <button
+                            onClick={() => onCycleStatus(item.id)}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0B2147] hover:bg-[#13346B] text-white text-[11px] font-semibold transition-colors"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            {t.actions.advanceStatus}
+                          </button>
+                        )}
+                        <button
+                          onClick={() => openEdit(item)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          {t.edit}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

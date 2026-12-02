@@ -28,6 +28,8 @@ interface SidebarProps {
   onCloseMobile: () => void;
   managerName?: string;
   managerRole?: string;
+  activeTrucksCount: number;
+  totalTrucksCount: number;
   onLogout: () => void;
 }
 
@@ -41,9 +43,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
   managerName,
   managerRole,
+  activeTrucksCount,
+  totalTrucksCount,
   onLogout,
 }) => {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const [transportOpen, setTransportOpen] = useState(true);
   const [partsOpen, setPartsOpen] = useState(true);
 
@@ -293,7 +297,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </span>
             <span className="inline-flex h-2 w-2 rounded-full bg-emerald-400" />
           </div>
-          <p className="mt-1 text-[11.5px] text-slate-300 tabular-nums">{t.sidebarFooterFleet}</p>
+          <p className="mt-1 text-[11.5px] text-slate-300 tabular-nums">
+            {lang === 'tr'
+              ? `${activeTrucksCount} / ${totalTrucksCount} Çekici Aktif`
+              : `${activeTrucksCount} / ${totalTrucksCount} Tractors Active`}
+          </p>
         </div>
         <button
           onClick={onLogout}

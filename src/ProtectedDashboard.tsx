@@ -65,11 +65,13 @@ export function ProtectedDashboard() {
   const [newShipmentOpen, setNewShipmentOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  const [newOrigin, setNewOrigin] = useState('Sakarya');
-  const [newDest, setNewDest] = useState('Bursa OSB');
-  const [newCargo, setNewCargo] = useState('Otomotiv Yedek Parça');
-  const [newWeight, setNewWeight] = useState(18.5);
-  const [newPlate, setNewPlate] = useState('54 ASV 041');
+  const [newOrigin, setNewOrigin] = useState('');
+  const [newDest, setNewDest] = useState('');
+  const [newCargo, setNewCargo] = useState('');
+  const [newWeight, setNewWeight] = useState(0);
+  const [newPlate, setNewPlate] = useState('');
+  const [newDriver, setNewDriver] = useState('');
+  const [newFreight, setNewFreight] = useState(0);
 
   const shipmentSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const profileSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -177,26 +179,40 @@ export function ProtectedDashboard() {
     e.preventDefault();
     if (!snapshotRef.current) return;
     const current = snapshotRef.current;
-    const matched = current.vehicles.find((v) => v.plate === newPlate) || current.vehicles[0];
+    const matched = current.vehicles.find(
+      (v) => v.plate.toLowerCase() === newPlate.trim().toLowerCase()
+    );
+    const now = new Date();
+    const depTime = `${now.toLocaleDateString('tr-TR', {
+      day: '2-digit',
+      month: '2-digit',
+    })} · ${now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`;
     const created: Shipment = {
-      id: `YK-2026-0${899 + current.shipments.length}`,
-      plate: matched ? matched.plate : newPlate,
-      tractorModel: matched ? matched.model : 'DAF XG 480 FT',
-      driverName: matched ? matched.driverName : 'Hasan Demir',
-      origin: newOrigin.slice(0, 80),
-      destination: newDest.slice(0, 80),
-      cargo: newCargo.slice(0, 120),
-      weightTons: Number(newWeight) || 18.5,
-      progressPct: 10,
-      eta: '03.12 · 09:30',
-      departureTime: '02.12 · 14:00',
+      id: `YK-${now.getFullYear()}-${String(current.shipments.length + 1).padStart(4, '0')}`,
+      plate: matched ? matched.plate : newPlate.trim().toUpperCase(),
+      tractorModel: matched ? matched.model : '',
+      driverName: newDriver.trim() || (matched ? matched.driverName : ''),
+      origin: newOrigin.trim().slice(0, 80),
+      destination: newDest.trim().slice(0, 80),
+      cargo: newCargo.trim().slice(0, 120),
+      weightTons: Number(newWeight) || 0,
+      progressPct: 0,
+      eta: '',
+      departureTime: depTime,
       status: 'loading',
-      distanceKm: 240,
-      freightAmountTry: 28500,
-      notes: 'Operasyon panelinden yeni planlandı.',
+      distanceKm: 0,
+      freightAmountTry: Number(newFreight) || 0,
+      notes: '',
     };
     await persistSnapshot({ ...current, shipments: [created, ...current.shipments] });
     setNewShipmentOpen(false);
+    setNewOrigin('');
+    setNewDest('');
+    setNewCargo('');
+    setNewWeight(0);
+    setNewPlate('');
+    setNewDriver('');
+    setNewFreight(0);
     notify(
       lang === 'tr' ? `Yeni sefer ${created.id} kaydedildi.` : `New trip ${created.id} saved.`
     );
@@ -487,16 +503,21 @@ export function ProtectedDashboard() {
     const target = current.parts.find((p) => p.sku === sku);
     if (!target) return;
     const safeQty = Math.max(1, Math.min(50, Number(qty) || 1));
+    const now = new Date();
+    const requestDate = `${now.toLocaleDateString('tr-TR')} · ${now.toLocaleTimeString('tr-TR', {
+      hour: '2-digit',
+      minute: '2-digit',
+    })}`;
     const createdRequest = {
       id: `PR-${Date.now()}`,
-      ticketNo: `AT-2026-${312 + current.partRequests.length}`,
+      ticketNo: `AT-${now.getFullYear()}-${String(current.partRequests.length + 1).padStart(3, '0')}`,
       plate,
       partSku: sku,
       partNameTr: target.nameTr,
       partNameEn: target.nameEn,
       qty: safeQty,
       mechanic,
-      requestDate: '02.12.2026 · 13:05',
+      requestDate,
       status: 'installing' as const,
     };
     await persistSnapshot({
@@ -690,6 +711,8 @@ export function ProtectedDashboard() {
           onCloseMobile={() => setMobileMenuOpen(false)}
           managerName={snapshot.companyProfile.managerName}
           managerRole={managerRole}
+          activeTrucksCount={snapshot.vehicles.filter((v) => v.status === 'on_road').length}
+          totalTrucksCount={snapshot.vehicles.length}
           onLogout={handleLogout}
         />
 
@@ -722,6 +745,7 @@ export function ProtectedDashboard() {
                 alerts={snapshot.alerts}
                 monthlyPerf={snapshot.monthlyPerformance}
                 schedule={snapshot.schedule}
+                warningDaysThreshold={snapshot.warningDaysThreshold}
                 fleetImageUrl={fleetImageUrl}
                 partsImageUrl={partsImageUrl}
                 onNavigate={setActiveRoute}
@@ -814,6 +838,7 @@ export function ProtectedDashboard() {
                 parts={snapshot.parts}
                 requests={snapshot.partRequests}
                 vehicles={snapshot.vehicles}
+                personnel={snapshot.personnel}
                 onAdjustStock={handleAdjustStock}
                 onIssuePart={handleIssuePart}
                 onCreatePart={handleCreatePart}
@@ -1001,19 +1026,45 @@ export function ProtectedDashboard() {
           title={t.dashboard.newShipmentBtn}
         >
           <form onSubmit={handleCreateShipment} className="space-y-4 text-xs">
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">{t.tables.plate}</label>
-              <select
-                value={newPlate}
-                onChange={(e) => setNewPlate(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#0B2147]"
-              >
-                {snapshot.vehicles.map((v) => (
-                  <option key={v.id} value={v.plate}>
-                    {v.plate} · {v.model} ({v.driverName})
-                  </option>
-                ))}
-              </select>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">{t.tables.plate}</label>
+                <input
+                  type="text"
+                  list="asav-vehicle-plates"
+                  required
+                  value={newPlate}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setNewPlate(val);
+                    const matched = snapshot.vehicles.find(
+                      (v) => v.plate.toLowerCase() === val.trim().toLowerCase()
+                    );
+                    if (matched && !newDriver) setNewDriver(matched.driverName);
+                  }}
+                  placeholder={lang === 'tr' ? 'Örn: 54 ABC 123' : 'e.g. 54 ABC 123'}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#0B2147]"
+                />
+                <datalist id="asav-vehicle-plates">
+                  {snapshot.vehicles.map((v) => (
+                    <option key={v.id} value={v.plate}>
+                      {v.model} ({v.driverName})
+                    </option>
+                  ))}
+                </datalist>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  {t.categories.driver}
+                </label>
+                <input
+                  type="text"
+                  value={newDriver}
+                  onChange={(e) => setNewDriver(e.target.value)}
+                  placeholder={lang === 'tr' ? 'Şoför adı soyadı' : 'Driver full name'}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#0B2147]"
+                />
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -1024,6 +1075,7 @@ export function ProtectedDashboard() {
                   type="text"
                   value={newOrigin}
                   onChange={(e) => setNewOrigin(e.target.value)}
+                  placeholder={lang === 'tr' ? 'Örn: Sakarya' : 'e.g. Sakarya'}
                   required
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#0B2147]"
                 />
@@ -1036,12 +1088,13 @@ export function ProtectedDashboard() {
                   type="text"
                   value={newDest}
                   onChange={(e) => setNewDest(e.target.value)}
+                  placeholder={lang === 'tr' ? 'Örn: İstanbul' : 'e.g. Istanbul'}
                   required
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#0B2147]"
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">
                   {lang === 'tr' ? 'Yük Cinsi' : 'Cargo Type'}
@@ -1050,6 +1103,7 @@ export function ProtectedDashboard() {
                   type="text"
                   value={newCargo}
                   onChange={(e) => setNewCargo(e.target.value)}
+                  placeholder={lang === 'tr' ? 'Örn: Paletli Yük' : 'e.g. Palletized Cargo'}
                   required
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#0B2147]"
                 />
@@ -1061,10 +1115,22 @@ export function ProtectedDashboard() {
                 <input
                   type="number"
                   step="0.5"
-                  min={1}
-                  max={28}
+                  min={0}
+                  max={40}
                   value={newWeight}
                   onChange={(e) => setNewWeight(Number(e.target.value))}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#0B2147]"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  {lang === 'tr' ? 'Navlun (₺)' : 'Freight (₺)'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={newFreight}
+                  onChange={(e) => setNewFreight(Number(e.target.value))}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#0B2147]"
                 />
               </div>

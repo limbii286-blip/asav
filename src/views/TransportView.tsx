@@ -27,17 +27,17 @@ interface TransportViewProps {
 }
 
 const emptyVehicleForm: Omit<Vehicle, 'id'> = {
-  plate: '54 ASV ',
-  trailerPlate: '54 DR ',
-  model: 'DAF XG 480 FT',
-  year: 2025,
+  plate: '',
+  trailerPlate: '',
+  model: '',
+  year: new Date().getFullYear(),
   status: 'idle',
   driverName: '',
   odometerKm: 0,
-  nextServiceKm: 30000,
-  fuelAvgL100: 28.5,
-  currentLocation: 'ASAV Sakarya Garaj',
-  assignedRoute: 'Görev Bekliyor',
+  nextServiceKm: 0,
+  fuelAvgL100: 0,
+  currentLocation: '',
+  assignedRoute: '',
 };
 
 export const TransportView: React.FC<TransportViewProps> = ({
@@ -268,41 +268,47 @@ export const TransportView: React.FC<TransportViewProps> = ({
 
           {/* Mobile Shipment Cards */}
           <div className="md:hidden divide-y divide-slate-100">
-            {filteredShipments.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => onSelectShipment(s)}
-                className="w-full text-left p-4 hover:bg-slate-50 active:bg-slate-100 space-y-2"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-bold text-[#0B2147]">{s.id}</span>
-                  <StatusBadge status={s.status} />
-                </div>
-                <div className="text-xs font-bold text-slate-900">
-                  {s.origin} → {s.destination}
-                </div>
-                <div className="flex items-center justify-between text-[11px] text-slate-500">
-                  <span>
-                    <strong className="text-slate-800">{s.plate}</strong> · {s.driverName}
-                  </span>
-                  <span className="font-bold text-slate-900 tabular-nums">
-                    {formatTry(s.freightAmountTry)}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${
-                        s.status === 'delayed' ? 'bg-[#C41E3A]' : 'bg-[#0B2147]'
-                      }`}
-                      style={{ width: `${s.progressPct}%` }}
-                    />
+            {filteredShipments.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-400">
+                {lang === 'tr' ? 'Henüz kayıtlı sefer bulunmuyor.' : 'No shipments recorded yet.'}
+              </div>
+            ) : (
+              filteredShipments.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => onSelectShipment(s)}
+                  className="w-full text-left p-4 hover:bg-slate-50 active:bg-slate-100 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-bold text-[#0B2147]">{s.id}</span>
+                    <StatusBadge status={s.status} />
                   </div>
-                  <span className="text-[11px] font-bold tabular-nums">%{s.progressPct}</span>
-                </div>
-              </button>
-            ))}
+                  <div className="text-xs font-bold text-slate-900">
+                    {s.origin} → {s.destination}
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-500">
+                    <span>
+                      <strong className="text-slate-800">{s.plate}</strong> · {s.driverName}
+                    </span>
+                    <span className="font-bold text-slate-900 tabular-nums">
+                      {formatTry(s.freightAmountTry)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${
+                          s.status === 'delayed' ? 'bg-[#C41E3A]' : 'bg-[#0B2147]'
+                        }`}
+                        style={{ width: `${s.progressPct}%` }}
+                      />
+                    </div>
+                    <span className="text-[11px] font-bold tabular-nums">%{s.progressPct}</span>
+                  </div>
+                </button>
+              ))
+            )}
           </div>
 
           <div className="hidden md:block overflow-x-auto">
@@ -320,53 +326,61 @@ export const TransportView: React.FC<TransportViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {filteredShipments.map((s) => (
-                  <tr
-                    key={s.id}
-                    onClick={() => onSelectShipment(s)}
-                    className="hover:bg-slate-50 cursor-pointer transition-colors"
-                  >
-                    <td className="py-3.5 px-4 font-mono font-bold text-[#0B2147]">{s.id}</td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-bold text-slate-900">{s.plate}</div>
-                      <div className="text-[11px] text-slate-500">
-                        {s.driverName} · {s.tractorModel}
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 font-semibold text-slate-800">
-                      {s.origin} → {s.destination}
-                      <div className="text-[11px] font-normal text-slate-500 tabular-nums">
-                        {s.distanceKm} km
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <div className="text-slate-800 font-medium">{s.cargo}</div>
-                      <div className="text-[11px] text-slate-500 tabular-nums">{s.weightTons} ton</div>
-                    </td>
-                    <td className="py-3.5 px-4 min-w-[115px]">
-                      <div className="flex items-center gap-2">
-                        <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                          <div
-                            className={`h-full rounded-full ${
-                              s.status === 'delayed' ? 'bg-[#C41E3A]' : 'bg-[#0B2147]'
-                            }`}
-                            style={{ width: `${s.progressPct}%` }}
-                          />
-                        </div>
-                        <span className="text-[11px] font-semibold tabular-nums">
-                          %{s.progressPct}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 tabular-nums whitespace-nowrap">{s.eta}</td>
-                    <td className="py-3.5 px-4 font-bold text-slate-900 tabular-nums whitespace-nowrap">
-                      {formatTry(s.freightAmountTry)}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <StatusBadge status={s.status} />
+                {filteredShipments.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-10 px-4 text-center text-xs text-slate-400">
+                      {lang === 'tr' ? 'Henüz kayıtlı sefer bulunmuyor.' : 'No shipments recorded yet.'}
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  filteredShipments.map((s) => (
+                    <tr
+                      key={s.id}
+                      onClick={() => onSelectShipment(s)}
+                      className="hover:bg-slate-50 cursor-pointer transition-colors"
+                    >
+                      <td className="py-3.5 px-4 font-mono font-bold text-[#0B2147]">{s.id}</td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-bold text-slate-900">{s.plate}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {s.driverName} · {s.tractorModel}
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4 font-semibold text-slate-800">
+                        {s.origin} → {s.destination}
+                        <div className="text-[11px] font-normal text-slate-500 tabular-nums">
+                          {s.distanceKm} km
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="text-slate-800 font-medium">{s.cargo}</div>
+                        <div className="text-[11px] text-slate-500 tabular-nums">{s.weightTons} ton</div>
+                      </td>
+                      <td className="py-3.5 px-4 min-w-[115px]">
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${
+                                s.status === 'delayed' ? 'bg-[#C41E3A]' : 'bg-[#0B2147]'
+                              }`}
+                              style={{ width: `${s.progressPct}%` }}
+                            />
+                          </div>
+                          <span className="text-[11px] font-semibold tabular-nums">
+                            %{s.progressPct}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4 tabular-nums whitespace-nowrap">{s.eta}</td>
+                      <td className="py-3.5 px-4 font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                        {formatTry(s.freightAmountTry)}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <StatusBadge status={s.status} />
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -406,34 +420,40 @@ export const TransportView: React.FC<TransportViewProps> = ({
 
           {/* Mobile Fleet Cards */}
           <div className="md:hidden divide-y divide-slate-100">
-            {filteredVehicles.map((v) => (
-              <div key={v.id} className="p-4 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <div className="text-sm font-extrabold text-[#0B2147]">{v.plate}</div>
-                    <div className="text-[11px] text-slate-500">
-                      {v.model} · {v.driverName}
-                    </div>
-                  </div>
-                  <StatusBadge status={v.status} />
-                </div>
-                <div className="text-xs text-slate-700 flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-[#A81B33] shrink-0" />
-                  <span className="truncate">{v.currentLocation}</span>
-                </div>
-                <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums pt-1">
-                  <span>{v.odometerKm.toLocaleString('tr-TR')} km</span>
-                  <span>{v.fuelAvgL100} L/100km</span>
-                  <button
-                    onClick={() => openEditVehicleModal(v)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 font-semibold"
-                  >
-                    <Pencil className="w-3 h-3" />
-                    {t.edit}
-                  </button>
-                </div>
+            {filteredVehicles.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-400">
+                {lang === 'tr' ? 'Henüz kayıtlı araç bulunmuyor.' : 'No vehicles recorded yet.'}
               </div>
-            ))}
+            ) : (
+              filteredVehicles.map((v) => (
+                <div key={v.id} className="p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-extrabold text-[#0B2147]">{v.plate}</div>
+                      <div className="text-[11px] text-slate-500">
+                        {v.model} · {v.driverName}
+                      </div>
+                    </div>
+                    <StatusBadge status={v.status} />
+                  </div>
+                  <div className="text-xs text-slate-700 flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5 text-[#A81B33] shrink-0" />
+                    <span className="truncate">{v.currentLocation}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums pt-1">
+                    <span>{v.odometerKm.toLocaleString('tr-TR')} km</span>
+                    <span>{v.fuelAvgL100} L/100km</span>
+                    <button
+                      onClick={() => openEditVehicleModal(v)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 font-semibold"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      {t.edit}
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
 
           <div className="hidden md:block overflow-x-auto">
@@ -451,65 +471,73 @@ export const TransportView: React.FC<TransportViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {filteredVehicles.map((v) => {
-                  const kmToService = Math.max(0, v.nextServiceKm - v.odometerKm);
-                  const serviceUrgent = kmToService <= 3000;
-                  return (
-                    <tr key={v.id} className="hover:bg-slate-50">
-                      <td className="py-3.5 px-4">
-                        <div className="font-bold text-[#0B2147]">{v.plate}</div>
-                        <div className="text-[11px] text-slate-500">
-                          Dorse: {v.trailerPlate} · {v.driverName}
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <div className="font-semibold text-slate-900">{v.model}</div>
-                        <div className="text-[11px] text-slate-500">{v.year}</div>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <div className="font-medium text-slate-800 flex items-center gap-1">
-                          <MapPin className="w-3 h-3 text-[#A81B33]" />
-                          {v.currentLocation}
-                        </div>
-                        <div className="text-[11px] text-slate-500">{v.assignedRoute}</div>
-                      </td>
-                      <td className="py-3.5 px-4 font-mono tabular-nums">
-                        {v.odometerKm.toLocaleString('tr-TR')} km
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <span
-                          className={`font-semibold tabular-nums ${
-                            serviceUrgent ? 'text-[#C41E3A]' : 'text-slate-700'
-                          }`}
-                        >
-                          {kmToService === 0
-                            ? lang === 'tr'
-                              ? 'Bakım Zamanı'
-                              : 'Service Due'
-                            : `${kmToService.toLocaleString('tr-TR')} km`}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <span className="inline-flex items-center gap-1 font-mono font-semibold text-slate-800 tabular-nums">
-                          <Gauge className="w-3.5 h-3.5 text-slate-400" />
-                          {v.fuelAvgL100} L
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <StatusBadge status={v.status} />
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <button
-                          onClick={() => openEditVehicleModal(v)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-[#0B2147] text-slate-700 hover:text-white text-[11px] font-semibold transition-colors"
-                        >
-                          <Pencil className="w-3 h-3" />
-                          {t.edit}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {filteredVehicles.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-10 px-4 text-center text-xs text-slate-400">
+                      {lang === 'tr' ? 'Henüz kayıtlı araç bulunmuyor.' : 'No vehicles recorded yet.'}
+                    </td>
+                  </tr>
+                ) : (
+                  filteredVehicles.map((v) => {
+                    const kmToService = Math.max(0, v.nextServiceKm - v.odometerKm);
+                    const serviceUrgent = kmToService <= 3000;
+                    return (
+                      <tr key={v.id} className="hover:bg-slate-50">
+                        <td className="py-3.5 px-4">
+                          <div className="font-bold text-[#0B2147]">{v.plate}</div>
+                          <div className="text-[11px] text-slate-500">
+                            Dorse: {v.trailerPlate} · {v.driverName}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="font-semibold text-slate-900">{v.model}</div>
+                          <div className="text-[11px] text-slate-500">{v.year}</div>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="font-medium text-slate-800 flex items-center gap-1">
+                            <MapPin className="w-3 h-3 text-[#A81B33]" />
+                            {v.currentLocation}
+                          </div>
+                          <div className="text-[11px] text-slate-500">{v.assignedRoute}</div>
+                        </td>
+                        <td className="py-3.5 px-4 font-mono tabular-nums">
+                          {v.odometerKm.toLocaleString('tr-TR')} km
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <span
+                            className={`font-semibold tabular-nums ${
+                              serviceUrgent ? 'text-[#C41E3A]' : 'text-slate-700'
+                            }`}
+                          >
+                            {kmToService === 0
+                              ? lang === 'tr'
+                                ? 'Bakım Zamanı'
+                                : 'Service Due'
+                              : `${kmToService.toLocaleString('tr-TR')} km`}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <span className="inline-flex items-center gap-1 font-mono font-semibold text-slate-800 tabular-nums">
+                            <Gauge className="w-3.5 h-3.5 text-slate-400" />
+                            {v.fuelAvgL100} L
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <StatusBadge status={v.status} />
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <button
+                            onClick={() => openEditVehicleModal(v)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-[#0B2147] text-slate-700 hover:text-white text-[11px] font-semibold transition-colors"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            {t.edit}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -534,7 +562,8 @@ export const TransportView: React.FC<TransportViewProps> = ({
                 </p>
               </div>
               <span className="px-2.5 py-1 rounded-md bg-[#C41E3A] text-[11px] font-bold">
-                18 {lang === 'tr' ? 'Aktif Çekici' : 'Active Units'}
+                {vehicles.filter((v) => v.status === 'on_road').length}{' '}
+                {lang === 'tr' ? 'Aktif Çekici' : 'Active Units'}
               </span>
             </div>
 
@@ -609,38 +638,46 @@ export const TransportView: React.FC<TransportViewProps> = ({
               {lang === 'tr' ? 'Hat Bazlı Sefer Performansı' : 'Corridor Performance'}
             </h3>
             <div className="space-y-2.5">
-              {corridors.map((c) => (
-                <div
-                  key={c.id}
-                  onMouseEnter={() => setHoveredCorridor(c.id)}
-                  onMouseLeave={() => setHoveredCorridor(null)}
-                  className={`p-3.5 rounded-xl border transition-colors ${
-                    hoveredCorridor === c.id
-                      ? 'border-[#0B2147] bg-slate-50'
-                      : 'border-slate-200 bg-white'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-[#0B2147]">{c.name}</span>
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 tabular-nums">
-                      %{c.onTimePct} {lang === 'tr' ? 'Zamanında' : 'On-Time'}
-                    </span>
-                  </div>
-                  <div className="mt-1 text-xs text-slate-600">
-                    {c.origin} → {c.destination} · {c.distanceKm} km (~{c.avgTransitHours} sa)
-                  </div>
-                  <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
-                    <span>
-                      {lang === 'tr' ? 'Yoldaki Araç:' : 'Active Trucks:'}{' '}
-                      <strong className="text-slate-800">{c.activeTrucks}</strong>
-                    </span>
-                    <span>
-                      {lang === 'tr' ? 'Haftalık Sefer:' : 'Weekly Trips:'}{' '}
-                      <strong className="text-slate-800">{c.weeklyTrips}</strong>
-                    </span>
-                  </div>
+              {corridors.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-400">
+                  {lang === 'tr'
+                    ? 'Henüz kayıtlı hat / koridor verisi bulunmuyor.'
+                    : 'No corridor data recorded yet.'}
                 </div>
-              ))}
+              ) : (
+                corridors.map((c) => (
+                  <div
+                    key={c.id}
+                    onMouseEnter={() => setHoveredCorridor(c.id)}
+                    onMouseLeave={() => setHoveredCorridor(null)}
+                    className={`p-3.5 rounded-xl border transition-colors ${
+                      hoveredCorridor === c.id
+                        ? 'border-[#0B2147] bg-slate-50'
+                        : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-[#0B2147]">{c.name}</span>
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 tabular-nums">
+                        %{c.onTimePct} {lang === 'tr' ? 'Zamanında' : 'On-Time'}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-xs text-slate-600">
+                      {c.origin} → {c.destination} · {c.distanceKm} km (~{c.avgTransitHours} sa)
+                    </div>
+                    <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                      <span>
+                        {lang === 'tr' ? 'Yoldaki Araç:' : 'Active Trucks:'}{' '}
+                        <strong className="text-slate-800">{c.activeTrucks}</strong>
+                      </span>
+                      <span>
+                        {lang === 'tr' ? 'Haftalık Sefer:' : 'Weekly Trips:'}{' '}
+                        <strong className="text-slate-800">{c.weeklyTrips}</strong>
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>
@@ -665,6 +702,7 @@ export const TransportView: React.FC<TransportViewProps> = ({
               <input
                 type="text"
                 required
+                placeholder="54 ABC 123"
                 value={vForm.plate}
                 onChange={(e) => setVForm({ ...vForm, plate: e.target.value })}
                 className="w-full border border-slate-300 rounded-lg px-3 py-2"
@@ -674,7 +712,7 @@ export const TransportView: React.FC<TransportViewProps> = ({
               <label className="block font-bold text-slate-700 mb-1">Dorse Plaka</label>
               <input
                 type="text"
-                required
+                placeholder="54 DR 123"
                 value={vForm.trailerPlate}
                 onChange={(e) => setVForm({ ...vForm, trailerPlate: e.target.value })}
                 className="w-full border border-slate-300 rounded-lg px-3 py-2"
@@ -685,6 +723,7 @@ export const TransportView: React.FC<TransportViewProps> = ({
               <input
                 type="text"
                 required
+                placeholder="DAF XG 480 FT"
                 value={vForm.model}
                 onChange={(e) => setVForm({ ...vForm, model: e.target.value })}
                 className="w-full border border-slate-300 rounded-lg px-3 py-2"

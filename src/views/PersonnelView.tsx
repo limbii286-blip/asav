@@ -17,14 +17,14 @@ interface PersonnelViewProps {
 const emptyPerson: Omit<Personnel, 'id'> = {
   name: '',
   role: 'driver',
-  phone: '+90 532 ',
-  assignedPlate: '54 ASV ',
+  phone: '',
+  assignedPlate: '',
   status: 'available',
-  srcExpiry: '01.01.2028',
-  psikoteknikExpiry: '01.01.2028',
+  srcExpiry: '',
+  psikoteknikExpiry: '',
   weeklyDriveHours: 0,
   maxDriveHours: 56,
-  rating: 4.8,
+  rating: 5.0,
 };
 
 export const PersonnelView: React.FC<PersonnelViewProps> = ({
@@ -163,38 +163,44 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
 
         {/* Mobile Personnel Cards */}
         <div className="md:hidden divide-y divide-slate-100">
-          {filtered.map((p) => (
-            <div key={p.id} className="p-4 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-xs font-bold text-slate-900">{p.name}</div>
-                  <div className="text-[11px] text-slate-500">
-                    {t.categories[p.role]} · <strong className="text-[#0B2147]">{p.assignedPlate}</strong>
-                  </div>
-                </div>
-                <StatusBadge status={p.status} />
-              </div>
-              <div className="flex items-center justify-between text-[11px] text-slate-500">
-                <a href={`tel:${p.phone}`} className="text-[#0B2147] font-semibold flex items-center gap-1">
-                  <Phone className="w-3 h-3" />
-                  {p.phone}
-                </a>
-                <span className="tabular-nums">
-                  Takograf: {p.weeklyDriveHours}/{p.maxDriveHours} sa
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
-                <span>SRC: {p.srcExpiry}</span>
-                <button
-                  onClick={() => openEdit(p)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 font-semibold"
-                >
-                  <Pencil className="w-3 h-3" />
-                  {t.edit}
-                </button>
-              </div>
+          {filtered.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-400">
+              {lang === 'tr' ? 'Henüz kayıtlı personel bulunmuyor.' : 'No personnel recorded yet.'}
             </div>
-          ))}
+          ) : (
+            filtered.map((p) => (
+              <div key={p.id} className="p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">{p.name}</div>
+                    <div className="text-[11px] text-slate-500">
+                      {t.categories[p.role]} · <strong className="text-[#0B2147]">{p.assignedPlate}</strong>
+                    </div>
+                  </div>
+                  <StatusBadge status={p.status} />
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-500">
+                  <a href={`tel:${p.phone}`} className="text-[#0B2147] font-semibold flex items-center gap-1">
+                    <Phone className="w-3 h-3" />
+                    {p.phone}
+                  </a>
+                  <span className="tabular-nums">
+                    Takograf: {p.weeklyDriveHours}/{p.maxDriveHours} sa
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
+                  <span>SRC: {p.srcExpiry}</span>
+                  <button
+                    onClick={() => openEdit(p)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 font-semibold"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    {t.edit}
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
         </div>
 
         <div className="hidden md:block overflow-x-auto">
@@ -211,59 +217,67 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {filtered.map((p) => {
-                const pct = Math.min(
-                  100,
-                  Math.round((p.weeklyDriveHours / Math.max(1, p.maxDriveHours)) * 100)
-                );
-                return (
-                  <tr key={p.id} className="hover:bg-slate-50">
-                    <td className="py-3.5 px-4">
-                      <div className="font-bold text-slate-900">{p.name}</div>
-                      <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
-                        <Phone className="w-3 h-3" />
-                        {p.phone}
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-700 font-medium">
-                      {t.categories[p.role]}
-                    </td>
-                    <td className="py-3.5 px-4 font-bold text-[#0B2147]">{p.assignedPlate}</td>
-                    <td className="py-3.5 px-4 min-w-[140px]">
-                      <div className="flex items-center justify-between text-[11px] mb-1 tabular-nums">
-                        <span className="text-slate-600">
-                          {p.weeklyDriveHours} / {p.maxDriveHours} sa
-                        </span>
-                        <span className="font-bold text-slate-800">%{pct}</span>
-                      </div>
-                      <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full ${
-                            pct > 85 ? 'bg-[#C41E3A]' : 'bg-[#0B2147]'
-                          }`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <div className="text-slate-700">SRC: {p.srcExpiry}</div>
-                      <div className="text-[11px] text-slate-500">Psiko: {p.psikoteknikExpiry}</div>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <StatusBadge status={p.status} />
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <button
-                        onClick={() => openEdit(p)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-[#0B2147] text-slate-700 hover:text-white text-[11px] font-semibold transition-colors"
-                      >
-                        <Pencil className="w-3 h-3" />
-                        {t.edit}
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-10 px-4 text-center text-xs text-slate-400">
+                    {lang === 'tr' ? 'Henüz kayıtlı personel bulunmuyor.' : 'No personnel recorded yet.'}
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((p) => {
+                  const pct = Math.min(
+                    100,
+                    Math.round((p.weeklyDriveHours / Math.max(1, p.maxDriveHours)) * 100)
+                  );
+                  return (
+                    <tr key={p.id} className="hover:bg-slate-50">
+                      <td className="py-3.5 px-4">
+                        <div className="font-bold text-slate-900">{p.name}</div>
+                        <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                          <Phone className="w-3 h-3" />
+                          {p.phone}
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4 text-slate-700 font-medium">
+                        {t.categories[p.role]}
+                      </td>
+                      <td className="py-3.5 px-4 font-bold text-[#0B2147]">{p.assignedPlate}</td>
+                      <td className="py-3.5 px-4 min-w-[140px]">
+                        <div className="flex items-center justify-between text-[11px] mb-1 tabular-nums">
+                          <span className="text-slate-600">
+                            {p.weeklyDriveHours} / {p.maxDriveHours} sa
+                          </span>
+                          <span className="font-bold text-slate-800">%{pct}</span>
+                        </div>
+                        <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${
+                              pct > 85 ? 'bg-[#C41E3A]' : 'bg-[#0B2147]'
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="text-slate-700">SRC: {p.srcExpiry}</div>
+                        <div className="text-[11px] text-slate-500">Psiko: {p.psikoteknikExpiry}</div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <StatusBadge status={p.status} />
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <button
+                          onClick={() => openEdit(p)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-[#0B2147] text-slate-700 hover:text-white text-[11px] font-semibold transition-colors"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          {t.edit}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
@@ -293,6 +307,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
               <input
                 type="text"
                 required
+                placeholder="+90 5XX XXX XX XX"
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 className="w-full border border-slate-300 rounded-lg px-3 py-2"
@@ -327,7 +342,7 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
               <label className="block font-bold text-slate-700 mb-1">{t.tables.assignedTruck}</label>
               <input
                 type="text"
-                required
+                placeholder="54 ABC 123"
                 value={form.assignedPlate}
                 onChange={(e) => setForm({ ...form, assignedPlate: e.target.value })}
                 className="w-full border border-slate-300 rounded-lg px-3 py-2"

@@ -252,60 +252,68 @@ export const TrioTrackingView: React.FC<TrioTrackingViewProps> = ({
           </div>
 
           <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
-            {filtered.map((v) => {
-              const isSelected = selectedPlate === v.plate;
-              return (
-                <button
-                  key={v.id}
-                  onClick={() => focusVehicle(v)}
-                  className={`w-full text-left p-3.5 transition-colors hover:bg-slate-50 ${
-                    isSelected ? 'bg-blue-50/70 border-l-4 border-[#0B2147]' : ''
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="font-bold text-xs text-[#0B2147]">
-                      {v.plate} <span className="font-normal text-slate-500">· {v.driverName}</span>
+            {filtered.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-400 leading-relaxed">
+                {lang === 'tr'
+                  ? 'Kayıtlı araç bulunmuyor. Filo & Araç Durumu bölümünden araç eklediğinizde haritada görünecektir.'
+                  : 'No vehicles recorded yet. Add vehicles in Fleet & Vehicle Status to display them on the map.'}
+              </div>
+            ) : (
+              filtered.map((v) => {
+                const isSelected = selectedPlate === v.plate;
+                return (
+                  <button
+                    key={v.id}
+                    onClick={() => focusVehicle(v)}
+                    className={`w-full text-left p-3.5 transition-colors hover:bg-slate-50 ${
+                      isSelected ? 'bg-blue-50/70 border-l-4 border-[#0B2147]' : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-bold text-xs text-[#0B2147]">
+                        {v.plate} <span className="font-normal text-slate-500">· {v.driverName}</span>
+                      </div>
+                      <StatusBadge status={v.status} />
                     </div>
-                    <StatusBadge status={v.status} />
-                  </div>
-                  <div className="mt-1 text-[11px] text-slate-600 flex items-center gap-1">
-                    <MapPin className="w-3 h-3 text-[#A81B33] shrink-0" />
-                    <span className="truncate">{v.currentLocation}</span>
-                  </div>
-                  <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
-                    <span className="inline-flex items-center gap-1">
-                      <Gauge className="w-3 h-3 text-slate-400" />
-                      <strong className="text-slate-800">{v.speedKmh} km/sa</strong>
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Power
-                        className={`w-3 h-3 ${
-                          v.ignition === 'on'
-                            ? 'text-emerald-600'
-                            : v.ignition === 'idle'
-                            ? 'text-amber-500'
-                            : 'text-slate-400'
-                        }`}
-                      />
-                      {v.ignition === 'on'
-                        ? lang === 'tr'
-                          ? 'Kontak Açık'
-                          : 'Ignition On'
-                        : v.ignition === 'idle'
-                        ? lang === 'tr'
-                          ? 'Rölanti'
-                          : 'Idle'
-                        : lang === 'tr'
-                        ? 'Kapalı'
-                        : 'Off'}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Fuel className="w-3 h-3 text-slate-400" />%{v.fuelLevelPct}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
+                    <div className="mt-1 text-[11px] text-slate-600 flex items-center gap-1">
+                      <MapPin className="w-3 h-3 text-[#A81B33] shrink-0" />
+                      <span className="truncate">{v.currentLocation}</span>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                      <span className="inline-flex items-center gap-1">
+                        <Gauge className="w-3 h-3 text-slate-400" />
+                        <strong className="text-slate-800">{v.speedKmh} km/sa</strong>
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Power
+                          className={`w-3 h-3 ${
+                            v.ignition === 'on'
+                              ? 'text-emerald-600'
+                              : v.ignition === 'idle'
+                              ? 'text-amber-500'
+                              : 'text-slate-400'
+                          }`}
+                        />
+                        {v.ignition === 'on'
+                          ? lang === 'tr'
+                            ? 'Kontak Açık'
+                            : 'Ignition On'
+                          : v.ignition === 'idle'
+                          ? lang === 'tr'
+                            ? 'Rölanti'
+                            : 'Idle'
+                          : lang === 'tr'
+                          ? 'Kapalı'
+                          : 'Off'}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Fuel className="w-3 h-3 text-slate-400" />%{v.fuelLevelPct}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })
+            )}
           </div>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Filter,
   Wrench,
@@ -17,6 +17,7 @@ import {
   PartCategory,
   PartRequest,
   PartRequestStatus,
+  Personnel,
   SparePart,
   Vehicle,
 } from '../types';
@@ -31,6 +32,7 @@ interface PartsViewProps {
   parts: SparePart[];
   requests: PartRequest[];
   vehicles: Vehicle[];
+  personnel?: Personnel[];
   onAdjustStock: (id: string, delta: number) => void;
   onIssuePart: (sku: string, plate: string, qty: number, mechanic: string) => void;
   onCreatePart: (payload: Omit<SparePart, 'id'>) => void;
@@ -41,16 +43,16 @@ interface PartsViewProps {
 }
 
 const emptyPart: Omit<SparePart, 'id'> = {
-  sku: 'DAF-',
+  sku: '',
   nameTr: '',
   nameEn: '',
   category: 'filter',
-  compatibleModels: 'DAF XG / XF Euro 6',
-  stock: 5,
-  minStock: 4,
-  unitPriceTry: 2500,
-  binLocation: 'A-01-01',
-  lastRestocked: '02.12.2026',
+  compatibleModels: '',
+  stock: 0,
+  minStock: 0,
+  unitPriceTry: 0,
+  binLocation: '',
+  lastRestocked: '',
 };
 
 export const PartsView: React.FC<PartsViewProps> = ({
@@ -59,6 +61,7 @@ export const PartsView: React.FC<PartsViewProps> = ({
   parts,
   requests,
   vehicles,
+  personnel = [],
   onAdjustStock,
   onIssuePart,
   onCreatePart,
@@ -71,9 +74,20 @@ export const PartsView: React.FC<PartsViewProps> = ({
   const [search, setSearch] = useState('');
   const [issueModalOpen, setIssueModalOpen] = useState(false);
   const [selectedSku, setSelectedSku] = useState(parts[0]?.sku || '');
-  const [selectedPlate, setSelectedPlate] = useState(vehicles[0]?.plate || '54 ASV 172');
+  const [selectedPlate, setSelectedPlate] = useState(vehicles[0]?.plate || '');
   const [issueQty, setIssueQty] = useState(1);
-  const [mechanic, setMechanic] = useState('Selim Ustaoğlu');
+  const [mechanic, setMechanic] = useState('');
+
+  useEffect(() => {
+    if (!selectedSku && parts[0]?.sku) {
+      setSelectedSku(parts[0].sku);
+    }
+  }, [parts, selectedSku]);
+
+  const mechanicOptions = useMemo(
+    () => personnel.filter((p) => p.role === 'mechanic'),
+    [personnel]
+  );
 
   const [partModalOpen, setPartModalOpen] = useState(false);
   const [editingPartId, setEditingPartId] = useState<string | null>(null);
@@ -247,58 +261,64 @@ export const PartsView: React.FC<PartsViewProps> = ({
 
           {/* Mobile Spare Parts Cards */}
           <div className="md:hidden divide-y divide-slate-100">
-            {visibleParts.map((part) => {
-              const isLow = part.stock <= part.minStock;
-              return (
-                <div key={part.id} className="p-4 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-bold text-[#0B2147]">{part.sku}</span>
-                    <span
-                      className={`px-2 py-0.5 rounded-full font-bold tabular-nums text-[11px] ${
-                        isLow
-                          ? 'bg-red-50 text-red-700 border border-red-200'
-                          : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                      }`}
-                    >
-                      {part.stock} / min {part.minStock}
-                    </span>
+            {visibleParts.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-400">
+                {lang === 'tr' ? 'Henüz kayıtlı yedek parça bulunmuyor.' : 'No spare parts recorded yet.'}
+              </div>
+            ) : (
+              visibleParts.map((part) => {
+                const isLow = part.stock <= part.minStock;
+                return (
+                  <div key={part.id} className="p-4 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-bold text-[#0B2147]">{part.sku}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full font-bold tabular-nums text-[11px] ${
+                          isLow
+                            ? 'bg-red-50 text-red-700 border border-red-200'
+                            : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        }`}
+                      >
+                        {part.stock} / min {part.minStock}
+                      </span>
+                    </div>
+                    <div className="text-xs font-bold text-slate-900">
+                      {lang === 'tr' ? part.nameTr : part.nameEn}
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-500">
+                      <span>
+                        Raf: <strong className="font-mono text-slate-700">{part.binLocation}</strong>
+                      </span>
+                      <span className="font-bold text-slate-900 tabular-nums">
+                        {formatTry(part.unitPriceTry)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-end gap-1.5 pt-1">
+                      <button
+                        onClick={() => onAdjustStock(part.id, -1)}
+                        disabled={part.stock <= 0}
+                        className="p-2 rounded-lg border border-slate-200 hover:bg-slate-100 disabled:opacity-40"
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => onAdjustStock(part.id, 5)}
+                        className="px-3 py-1.5 rounded-lg bg-[#0B2147] text-white text-xs font-semibold inline-flex items-center gap-0.5"
+                      >
+                        <Plus className="w-3.5 h-3.5" />5
+                      </button>
+                      <button
+                        onClick={() => openEditPart(part)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-800 text-xs font-semibold"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        {t.edit}
+                      </button>
+                    </div>
                   </div>
-                  <div className="text-xs font-bold text-slate-900">
-                    {lang === 'tr' ? part.nameTr : part.nameEn}
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-500">
-                    <span>
-                      Raf: <strong className="font-mono text-slate-700">{part.binLocation}</strong>
-                    </span>
-                    <span className="font-bold text-slate-900 tabular-nums">
-                      {formatTry(part.unitPriceTry)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-end gap-1.5 pt-1">
-                    <button
-                      onClick={() => onAdjustStock(part.id, -1)}
-                      disabled={part.stock <= 0}
-                      className="p-2 rounded-lg border border-slate-200 hover:bg-slate-100 disabled:opacity-40"
-                    >
-                      <Minus className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => onAdjustStock(part.id, 5)}
-                      className="px-3 py-1.5 rounded-lg bg-[#0B2147] text-white text-xs font-semibold inline-flex items-center gap-0.5"
-                    >
-                      <Plus className="w-3.5 h-3.5" />5
-                    </button>
-                    <button
-                      onClick={() => openEditPart(part)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-800 text-xs font-semibold"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      {t.edit}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
 
           <div className="hidden md:block overflow-x-auto">
@@ -315,64 +335,72 @@ export const PartsView: React.FC<PartsViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {visibleParts.map((part) => {
-                  const isLow = part.stock <= part.minStock;
-                  return (
-                    <tr key={part.id} className="hover:bg-slate-50">
-                      <td className="py-3.5 px-4 font-mono font-bold text-[#0B2147]">{part.sku}</td>
-                      <td className="py-3.5 px-4">
-                        <div className="font-semibold text-slate-900">
-                          {lang === 'tr' ? part.nameTr : part.nameEn}
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          {t.categories[part.category]}
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-600">{part.compatibleModels}</td>
-                      <td className="py-3.5 px-4 font-mono text-slate-700">{part.binLocation}</td>
-                      <td className="py-3.5 px-4">
-                        <span
-                          className={`px-2 py-0.5 rounded-full font-bold tabular-nums text-[11px] ${
-                            isLow
-                              ? 'bg-red-50 text-red-700 border border-red-200'
-                              : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                          }`}
-                        >
-                          {part.stock} / min {part.minStock}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 font-bold text-slate-900 tabular-nums">
-                        {formatTry(part.unitPriceTry)}
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            onClick={() => onAdjustStock(part.id, -1)}
-                            disabled={part.stock <= 0}
-                            className="p-1.5 rounded-md border border-slate-200 hover:bg-slate-100 disabled:opacity-40"
-                            title="-1"
+                {visibleParts.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-10 px-4 text-center text-xs text-slate-400">
+                      {lang === 'tr' ? 'Henüz kayıtlı yedek parça bulunmuyor.' : 'No spare parts recorded yet.'}
+                    </td>
+                  </tr>
+                ) : (
+                  visibleParts.map((part) => {
+                    const isLow = part.stock <= part.minStock;
+                    return (
+                      <tr key={part.id} className="hover:bg-slate-50">
+                        <td className="py-3.5 px-4 font-mono font-bold text-[#0B2147]">{part.sku}</td>
+                        <td className="py-3.5 px-4">
+                          <div className="font-semibold text-slate-900">
+                            {lang === 'tr' ? part.nameTr : part.nameEn}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {t.categories[part.category]}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-600">{part.compatibleModels}</td>
+                        <td className="py-3.5 px-4 font-mono text-slate-700">{part.binLocation}</td>
+                        <td className="py-3.5 px-4">
+                          <span
+                            className={`px-2 py-0.5 rounded-full font-bold tabular-nums text-[11px] ${
+                              isLow
+                                ? 'bg-red-50 text-red-700 border border-red-200'
+                                : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            }`}
                           >
-                            <Minus className="w-3 h-3" />
-                          </button>
-                          <button
-                            onClick={() => onAdjustStock(part.id, 5)}
-                            className="px-2 py-1 rounded-md bg-[#0B2147] hover:bg-[#13346B] text-white text-[11px] font-semibold inline-flex items-center gap-0.5"
-                            title="+5"
-                          >
-                            <Plus className="w-3 h-3" />5
-                          </button>
-                          <button
-                            onClick={() => openEditPart(part)}
-                            className="p-1.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700"
-                            title={t.edit}
-                          >
-                            <Pencil className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+                            {part.stock} / min {part.minStock}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 font-bold text-slate-900 tabular-nums">
+                          {formatTry(part.unitPriceTry)}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              onClick={() => onAdjustStock(part.id, -1)}
+                              disabled={part.stock <= 0}
+                              className="p-1.5 rounded-md border border-slate-200 hover:bg-slate-100 disabled:opacity-40"
+                              title="-1"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <button
+                              onClick={() => onAdjustStock(part.id, 5)}
+                              className="px-2 py-1 rounded-md bg-[#0B2147] hover:bg-[#13346B] text-white text-[11px] font-semibold inline-flex items-center gap-0.5"
+                              title="+5"
+                            >
+                              <Plus className="w-3 h-3" />5
+                            </button>
+                            <button
+                              onClick={() => openEditPart(part)}
+                              className="p-1.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700"
+                              title={t.edit}
+                            >
+                              <Pencil className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -405,54 +433,62 @@ export const PartsView: React.FC<PartsViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {requests.map((req) => {
-                  const nextStatus: PartRequestStatus | null =
-                    req.status === 'pending'
-                      ? 'installing'
-                      : req.status === 'installing'
-                      ? 'completed'
-                      : null;
-                  return (
-                    <tr key={req.id} className="hover:bg-slate-50">
-                      <td className="py-3.5 px-4 font-mono font-bold text-[#0B2147]">
-                        {req.ticketNo}
-                      </td>
-                      <td className="py-3.5 px-4 font-bold text-slate-900">{req.plate}</td>
-                      <td className="py-3.5 px-4 font-mono text-slate-600">{req.partSku}</td>
-                      <td className="py-3.5 px-4 font-medium text-slate-800">
-                        {lang === 'tr' ? req.partNameTr : req.partNameEn}
-                      </td>
-                      <td className="py-3.5 px-4 font-bold tabular-nums">{req.qty}</td>
-                      <td className="py-3.5 px-4 text-slate-700">
-                        <div>{req.mechanic}</div>
-                        <div className="text-[11px] text-slate-400">{req.requestDate}</div>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <StatusBadge status={req.status} />
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <div className="inline-flex items-center gap-1.5">
-                          {nextStatus && (
+                {requests.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-10 px-4 text-center text-xs text-slate-400">
+                      {lang === 'tr' ? 'Henüz kayıtlı bakım / parça talebi bulunmuyor.' : 'No workshop requests recorded yet.'}
+                    </td>
+                  </tr>
+                ) : (
+                  requests.map((req) => {
+                    const nextStatus: PartRequestStatus | null =
+                      req.status === 'pending'
+                        ? 'installing'
+                        : req.status === 'installing'
+                        ? 'completed'
+                        : null;
+                    return (
+                      <tr key={req.id} className="hover:bg-slate-50">
+                        <td className="py-3.5 px-4 font-mono font-bold text-[#0B2147]">
+                          {req.ticketNo}
+                        </td>
+                        <td className="py-3.5 px-4 font-bold text-slate-900">{req.plate}</td>
+                        <td className="py-3.5 px-4 font-mono text-slate-600">{req.partSku}</td>
+                        <td className="py-3.5 px-4 font-medium text-slate-800">
+                          {lang === 'tr' ? req.partNameTr : req.partNameEn}
+                        </td>
+                        <td className="py-3.5 px-4 font-bold tabular-nums">{req.qty}</td>
+                        <td className="py-3.5 px-4 text-slate-700">
+                          <div>{req.mechanic}</div>
+                          <div className="text-[11px] text-slate-400">{req.requestDate}</div>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <StatusBadge status={req.status} />
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="inline-flex items-center gap-1.5">
+                            {nextStatus && (
+                              <button
+                                onClick={() => onUpdatePartRequestStatus(req.id, nextStatus)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#0B2147] text-white text-[11px] font-semibold"
+                              >
+                                <RefreshCw className="w-3 h-3" />
+                                {t.actions.advanceStatus}
+                              </button>
+                            )}
                             <button
-                              onClick={() => onUpdatePartRequestStatus(req.id, nextStatus)}
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#0B2147] text-white text-[11px] font-semibold"
+                              onClick={() => onDeletePartRequest(req.id)}
+                              className="p-1.5 rounded-lg bg-red-50 text-red-700 hover:bg-red-100"
+                              title={t.delete}
                             >
-                              <RefreshCw className="w-3 h-3" />
-                              {t.actions.advanceStatus}
+                              <Trash2 className="w-3 h-3" />
                             </button>
-                          )}
-                          <button
-                            onClick={() => onDeletePartRequest(req.id)}
-                            className="p-1.5 rounded-lg bg-red-50 text-red-700 hover:bg-red-100"
-                            title={t.delete}
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -466,34 +502,51 @@ export const PartsView: React.FC<PartsViewProps> = ({
         title={t.actions.issuePart}
       >
         <form onSubmit={handleSubmitIssue} className="space-y-4 text-xs">
+          {parts.length === 0 && (
+            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
+              {lang === 'tr'
+                ? 'Önce stok kartı ekleyin. Depoda kayıtlı parça olmadan çıkış yapılamaz.'
+                : 'Add a spare part stock card first before issuing.'}
+            </div>
+          )}
           <div>
             <label className="block font-bold text-slate-700 mb-1">{t.tables.partName}</label>
             <select
               value={selectedSku}
               onChange={(e) => setSelectedSku(e.target.value)}
-              className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#0B2147]"
+              disabled={parts.length === 0}
+              className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#0B2147] disabled:bg-slate-100"
             >
-              {parts.map((p) => (
-                <option key={p.id} value={p.sku}>
-                  {p.sku} — {lang === 'tr' ? p.nameTr : p.nameEn} ({p.stock} adet)
-                </option>
-              ))}
+              {parts.length === 0 ? (
+                <option value="">{lang === 'tr' ? 'Kayıtlı parça yok' : 'No parts available'}</option>
+              ) : (
+                parts.map((p) => (
+                  <option key={p.id} value={p.sku}>
+                    {p.sku} — {lang === 'tr' ? p.nameTr : p.nameEn} ({p.stock} adet)
+                  </option>
+                ))
+              )}
             </select>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block font-bold text-slate-700 mb-1">{t.tables.plate}</label>
-              <select
+              <input
+                type="text"
+                list="asav-parts-plates"
+                required
                 value={selectedPlate}
                 onChange={(e) => setSelectedPlate(e.target.value)}
+                placeholder="54 ABC 123"
                 className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#0B2147]"
-              >
+              />
+              <datalist id="asav-parts-plates">
                 {vehicles.map((v) => (
                   <option key={v.id} value={v.plate}>
-                    {v.plate} ({v.model})
+                    {v.model}
                   </option>
                 ))}
-              </select>
+              </datalist>
             </div>
             <div>
               <label className="block font-bold text-slate-700 mb-1">{t.tables.qty}</label>
@@ -509,14 +562,20 @@ export const PartsView: React.FC<PartsViewProps> = ({
           </div>
           <div>
             <label className="block font-bold text-slate-700 mb-1">{t.tables.mechanic}</label>
-            <select
+            <input
+              type="text"
+              list="asav-parts-mechanics"
+              required
               value={mechanic}
               onChange={(e) => setMechanic(e.target.value)}
+              placeholder={lang === 'tr' ? 'Teknisyen adı soyadı' : 'Technician full name'}
               className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#0B2147]"
-            >
-              <option value="Selim Ustaoğlu">Selim Ustaoğlu (DAF Master Tech)</option>
-              <option value="Volkan Taş">Volkan Taş (Fren & Diagnostik)</option>
-            </select>
+            />
+            <datalist id="asav-parts-mechanics">
+              {mechanicOptions.map((m) => (
+                <option key={m.id} value={m.name} />
+              ))}
+            </datalist>
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <button
@@ -528,7 +587,8 @@ export const PartsView: React.FC<PartsViewProps> = ({
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded-lg bg-[#A81B33] hover:bg-[#8E1529] text-white font-bold"
+              disabled={parts.length === 0}
+              className="px-4 py-2 rounded-lg bg-[#A81B33] hover:bg-[#8E1529] disabled:opacity-50 text-white font-bold"
             >
               {t.actions.save}
             </button>

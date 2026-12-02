@@ -25,14 +25,14 @@ interface InsuranceViewProps {
 }
 
 const emptyCompliance: Omit<ComplianceItem, 'id'> = {
-  plate: '54 ASV ',
-  vehicleModel: 'DAF XG 480 FT',
+  plate: '',
+  vehicleModel: '',
   type: 'tuvturk',
-  provider: 'TÜVTÜRK Erenler İst.',
+  provider: '',
   policyNo: '',
-  expiryDate: '01.06.2027',
-  daysRemaining: 180,
-  annualCostTry: 3500,
+  expiryDate: '',
+  daysRemaining: 0,
+  annualCostTry: 0,
   renewalScheduled: false,
 };
 
@@ -179,52 +179,58 @@ export const InsuranceView: React.FC<InsuranceViewProps> = ({
 
         {/* Mobile Compliance Cards */}
         <div className="md:hidden divide-y divide-slate-100">
-          {sorted.map((item) => (
-            <div key={item.id} className="p-4 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-xs font-extrabold text-[#0B2147]">{item.plate}</div>
-                  <div className="text-[11px] text-slate-500">{t.categories[item.type]}</div>
-                </div>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
-                    item.daysRemaining <= 10
-                      ? 'bg-red-50 text-red-700 border border-red-200'
-                      : 'bg-amber-50 text-amber-800 border border-amber-200'
-                  }`}
-                >
-                  {item.daysRemaining} {lang === 'tr' ? 'gün' : 'days'}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-[11px] text-slate-600">
-                <span>
-                  {item.provider} · {item.expiryDate}
-                </span>
-                <span className="font-bold text-slate-900 tabular-nums">
-                  {formatTry(item.annualCostTry)}
-                </span>
-              </div>
-              <div className="flex items-center justify-end gap-2 pt-1">
-                <button
-                  onClick={() => onToggleRenewal(item.id)}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold ${
-                    item.renewalScheduled
-                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                      : 'bg-[#0B2147] text-white'
-                  }`}
-                >
-                  {item.renewalScheduled ? t.actions.renewalPlanned : t.actions.scheduleRenewal}
-                </button>
-                <button
-                  onClick={() => openEdit(item)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-800 text-[11px] font-semibold"
-                >
-                  <Pencil className="w-3 h-3" />
-                  {t.edit}
-                </button>
-              </div>
+          {sorted.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-400">
+              {lang === 'tr' ? 'Henüz kayıtlı evrak / poliçe bulunmuyor.' : 'No compliance records yet.'}
             </div>
-          ))}
+          ) : (
+            sorted.map((item) => (
+              <div key={item.id} className="p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-extrabold text-[#0B2147]">{item.plate}</div>
+                    <div className="text-[11px] text-slate-500">{t.categories[item.type]}</div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
+                      item.daysRemaining <= 10
+                        ? 'bg-red-50 text-red-700 border border-red-200'
+                        : 'bg-amber-50 text-amber-800 border border-amber-200'
+                    }`}
+                  >
+                    {item.daysRemaining} {lang === 'tr' ? 'gün' : 'days'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-600">
+                  <span>
+                    {item.provider} · {item.expiryDate}
+                  </span>
+                  <span className="font-bold text-slate-900 tabular-nums">
+                    {formatTry(item.annualCostTry)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    onClick={() => onToggleRenewal(item.id)}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold ${
+                      item.renewalScheduled
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-[#0B2147] text-white'
+                    }`}
+                  >
+                    {item.renewalScheduled ? t.actions.renewalPlanned : t.actions.scheduleRenewal}
+                  </button>
+                  <button
+                    onClick={() => openEdit(item)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-800 text-[11px] font-semibold"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    {t.edit}
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
         </div>
 
         <div className="hidden md:block overflow-x-auto">
@@ -241,65 +247,73 @@ export const InsuranceView: React.FC<InsuranceViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {sorted.map((item) => {
-                const isCritical = item.daysRemaining <= 10;
-                const isWarn = item.daysRemaining <= warningDaysThreshold;
-                return (
-                  <tr key={item.id} className="hover:bg-slate-50">
-                    <td className="py-3.5 px-4">
-                      <div className="font-bold text-[#0B2147]">{item.plate}</div>
-                      <div className="text-[11px] text-slate-500">{item.vehicleModel}</div>
-                    </td>
-                    <td className="py-3.5 px-4 font-semibold text-slate-800">
-                      {t.categories[item.type]}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <div className="text-slate-800">{item.provider}</div>
-                      <div className="text-[11px] font-mono text-slate-400">{item.policyNo}</div>
-                    </td>
-                    <td className="py-3.5 px-4 tabular-nums">{item.expiryDate}</td>
-                    <td className="py-3.5 px-4">
-                      <span
-                        className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
-                          isCritical
-                            ? 'bg-red-50 text-red-700 border border-red-200'
-                            : isWarn
-                            ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                            : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        }`}
-                      >
-                        {item.daysRemaining} {lang === 'tr' ? 'gün' : 'days'}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 font-bold text-slate-900 tabular-nums">
-                      {formatTry(item.annualCostTry)}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          onClick={() => onToggleRenewal(item.id)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
-                            item.renewalScheduled
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                              : 'bg-[#0B2147] hover:bg-[#13346B] text-white'
+              {sorted.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-10 px-4 text-center text-xs text-slate-400">
+                    {lang === 'tr' ? 'Henüz kayıtlı evrak / poliçe bulunmuyor.' : 'No compliance records yet.'}
+                  </td>
+                </tr>
+              ) : (
+                sorted.map((item) => {
+                  const isCritical = item.daysRemaining <= 10;
+                  const isWarn = item.daysRemaining <= warningDaysThreshold;
+                  return (
+                    <tr key={item.id} className="hover:bg-slate-50">
+                      <td className="py-3.5 px-4">
+                        <div className="font-bold text-[#0B2147]">{item.plate}</div>
+                        <div className="text-[11px] text-slate-500">{item.vehicleModel}</div>
+                      </td>
+                      <td className="py-3.5 px-4 font-semibold text-slate-800">
+                        {t.categories[item.type]}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="text-slate-800">{item.provider}</div>
+                        <div className="text-[11px] font-mono text-slate-400">{item.policyNo}</div>
+                      </td>
+                      <td className="py-3.5 px-4 tabular-nums">{item.expiryDate}</td>
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
+                            isCritical
+                              ? 'bg-red-50 text-red-700 border border-red-200'
+                              : isWarn
+                              ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                              : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                           }`}
                         >
-                          {item.renewalScheduled
-                            ? t.actions.renewalPlanned
-                            : t.actions.scheduleRenewal}
-                        </button>
-                        <button
-                          onClick={() => openEdit(item)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold"
-                        >
-                          <Pencil className="w-3 h-3" />
-                          {t.edit}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
+                          {item.daysRemaining} {lang === 'tr' ? 'gün' : 'days'}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 font-bold text-slate-900 tabular-nums">
+                        {formatTry(item.annualCostTry)}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            onClick={() => onToggleRenewal(item.id)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                              item.renewalScheduled
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : 'bg-[#0B2147] hover:bg-[#13346B] text-white'
+                            }`}
+                          >
+                            {item.renewalScheduled
+                              ? t.actions.renewalPlanned
+                              : t.actions.scheduleRenewal}
+                          </button>
+                          <button
+                            onClick={() => openEdit(item)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            {t.edit}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>

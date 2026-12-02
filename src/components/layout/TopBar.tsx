@@ -71,6 +71,15 @@ export const TopBar: React.FC<TopBarProps> = ({
     }
   }, [lastSavedAt, lang]);
 
+  const formattedDate = useMemo(() => {
+    return new Date().toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-US', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      weekday: 'long',
+    });
+  }, [lang]);
+
   const routeTitle = useMemo(() => {
     const map: Record<NavRoute, string> = {
       dashboard: t.nav.dashboard,
@@ -225,7 +234,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <div className="hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 text-xs text-slate-100 border border-white/10">
           <Calendar className="w-3.5 h-3.5 text-slate-300" />
-          <span>{t.dateLabel}</span>
+          <span>{formattedDate}</span>
         </div>
 
         <button
@@ -287,32 +296,40 @@ export const TopBar: React.FC<TopBarProps> = ({
                 </button>
               </div>
               <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
-                {alerts.map((al) => (
-                  <button
-                    key={al.id}
-                    onClick={() => {
-                      onNavigate(al.targetRoute);
-                      setNotifOpen(false);
-                    }}
-                    className="w-full text-left px-4 py-3 hover:bg-slate-50 flex items-start gap-2.5"
-                  >
-                    {al.severity === 'critical' ? (
-                      <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-                    ) : al.severity === 'warning' ? (
-                      <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                    ) : (
-                      <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-slate-900">
-                        {lang === 'tr' ? al.titleTr : al.titleEn}
-                      </p>
-                      <p className="text-[11px] text-slate-500 mt-0.5">
-                        {lang === 'tr' ? al.detailTr : al.detailEn}
-                      </p>
-                    </div>
-                  </button>
-                ))}
+                {alerts.length === 0 ? (
+                  <div className="px-4 py-6 text-center text-xs text-slate-500">
+                    {lang === 'tr'
+                      ? 'Aktif operasyon uyarısı bulunmuyor.'
+                      : 'No active operational alerts.'}
+                  </div>
+                ) : (
+                  alerts.map((al) => (
+                    <button
+                      key={al.id}
+                      onClick={() => {
+                        onNavigate(al.targetRoute);
+                        setNotifOpen(false);
+                      }}
+                      className="w-full text-left px-4 py-3 hover:bg-slate-50 flex items-start gap-2.5"
+                    >
+                      {al.severity === 'critical' ? (
+                        <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                      ) : al.severity === 'warning' ? (
+                        <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                      ) : (
+                        <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-900">
+                          {lang === 'tr' ? al.titleTr : al.titleEn}
+                        </p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          {lang === 'tr' ? al.detailTr : al.detailEn}
+                        </p>
+                      </div>
+                    </button>
+                  ))
+                )}
               </div>
             </div>
           )}

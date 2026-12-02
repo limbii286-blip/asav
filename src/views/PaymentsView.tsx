@@ -42,12 +42,12 @@ interface PaymentsViewProps {
 }
 
 const emptyPayment: Omit<PaymentItem, 'id'> = {
-  invoiceNo: 'FT-2026-',
+  invoiceNo: '',
   counterparty: '',
   category: 'freight_income',
   direction: 'receivable',
-  dueDate: '10.12.2026',
-  amountTry: 50000,
+  dueDate: '',
+  amountTry: 0,
   status: 'pending',
 };
 
@@ -90,15 +90,34 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
     });
   }, [payments, statusFilter, dirFilter]);
 
-  const chartData = useMemo(
-    () =>
-      monthlyPerf.map((m) => ({
+  const chartData = useMemo(() => {
+    if (monthlyPerf.length > 0) {
+      return monthlyPerf.map((m) => ({
         name: lang === 'tr' ? m.monthTr : m.monthEn,
         income: m.revenueTryK,
         expense: m.fuelCostTryK + m.maintenanceCostTryK,
-      })),
-    [monthlyPerf, lang]
-  );
+      }));
+    }
+    if (payments.length > 0) {
+      const monthLabel = new Date().toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-US', {
+        month: 'short',
+      });
+      const incomeTry = payments
+        .filter((p) => p.direction === 'receivable')
+        .reduce((a, b) => a + b.amountTry, 0);
+      const expenseTry = payments
+        .filter((p) => p.direction === 'payable')
+        .reduce((a, b) => a + b.amountTry, 0);
+      return [
+        {
+          name: monthLabel,
+          income: Math.round(incomeTry / 1000),
+          expense: Math.round(expenseTry / 1000),
+        },
+      ];
+    }
+    return [];
+  }, [monthlyPerf, payments, lang]);
 
   const openNew = () => {
     setEditingId(null);
@@ -147,7 +166,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
         <KpiCard
           title={lang === 'tr' ? 'Dönem Akaryakıt Gideri' : 'Period Fuel Spend'}
           value={formatTry(totals.fuelTotal)}
-          subtitle={lang === 'tr' ? 'Opet Filo Kart mutabakatı' : 'Fleet fuel card ledger'}
+          subtitle={lang === 'tr' ? 'Toplam akaryakıt gideri' : 'Total fuel expenses'}
           icon={Fuel}
           accent="amber"
         />
@@ -167,26 +186,34 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
             : 'Monthly Cashflow Comparison (₺K)'}
         </h3>
         <div className="h-56 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-              <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#64748B' }} />
-              <YAxis tick={{ fontSize: 12, fill: '#64748B' }} />
-              <Tooltip />
-              <Bar
-                dataKey="income"
-                name={lang === 'tr' ? 'Gelir (₺ Bin)' : 'Income (₺K)'}
-                fill="#0B2147"
-                radius={[5, 5, 0, 0]}
-              />
-              <Bar
-                dataKey="expense"
-                name={lang === 'tr' ? 'Operasyon Gideri (₺ Bin)' : 'Operating Expense (₺K)'}
-                fill="#C41E3A"
-                radius={[5, 5, 0, 0]}
-              />
-            </BarChart>
-          </ResponsiveContainer>
+          {chartData.length === 0 ? (
+            <div className="h-full w-full rounded-xl border border-dashed border-slate-200 bg-slate-50/60 flex items-center justify-center p-6 text-center text-xs text-slate-500">
+              {lang === 'tr'
+                ? 'Henüz gelir/gider kaydı yok. Fatura ve ödeme ekledikçe grafik oluşacaktır.'
+                : 'No financial records yet. Charts will populate as invoices are added.'}
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#64748B' }} />
+                <YAxis tick={{ fontSize: 12, fill: '#64748B' }} />
+                <Tooltip />
+                <Bar
+                  dataKey="income"
+                  name={lang === 'tr' ? 'Gelir (₺ Bin)' : 'Income (₺K)'}
+                  fill="#0B2147"
+                  radius={[5, 5, 0, 0]}
+                />
+                <Bar
+                  dataKey="expense"
+                  name={lang === 'tr' ? 'Operasyon Gideri (₺ Bin)' : 'Operating Expense (₺K)'}
+                  fill="#C41E3A"
+                  radius={[5, 5, 0, 0]}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
         </div>
       </div>
 
@@ -263,46 +290,52 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
 
         {/* Mobile Payment Cards */}
         <div className="md:hidden divide-y divide-slate-100">
-          {filtered.map((item) => (
-            <div key={item.id} className="p-4 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-xs font-bold text-[#0B2147]">{item.invoiceNo}</span>
-                <StatusBadge status={item.status} />
-              </div>
-              <div className="text-xs font-bold text-slate-900">{item.counterparty}</div>
-              <div className="flex items-center justify-between text-[11px] text-slate-500">
-                <span>
-                  {t.categories[item.category]} · {item.dueDate}
-                </span>
-                <span
-                  className={`text-sm font-extrabold tabular-nums ${
-                    item.direction === 'receivable' ? 'text-emerald-700' : 'text-slate-900'
-                  }`}
-                >
-                  {item.direction === 'receivable' ? '+' : '-'}
-                  {formatTry(item.amountTry)}
-                </span>
-              </div>
-              <div className="flex items-center justify-end gap-2 pt-1">
-                {item.status !== 'paid' && (
-                  <button
-                    onClick={() => onMarkPaid(item.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0B2147] text-white text-[11px] font-semibold"
-                  >
-                    <CheckCircle2 className="w-3 h-3" />
-                    {t.actions.markPaid}
-                  </button>
-                )}
-                <button
-                  onClick={() => openEdit(item)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-800 text-[11px] font-semibold"
-                >
-                  <Pencil className="w-3 h-3" />
-                  {t.edit}
-                </button>
-              </div>
+          {filtered.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-400">
+              {lang === 'tr' ? 'Henüz kayıtlı ödeme / fatura bulunmuyor.' : 'No payment records yet.'}
             </div>
-          ))}
+          ) : (
+            filtered.map((item) => (
+              <div key={item.id} className="p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-bold text-[#0B2147]">{item.invoiceNo}</span>
+                  <StatusBadge status={item.status} />
+                </div>
+                <div className="text-xs font-bold text-slate-900">{item.counterparty}</div>
+                <div className="flex items-center justify-between text-[11px] text-slate-500">
+                  <span>
+                    {t.categories[item.category]} · {item.dueDate}
+                  </span>
+                  <span
+                    className={`text-sm font-extrabold tabular-nums ${
+                      item.direction === 'receivable' ? 'text-emerald-700' : 'text-slate-900'
+                    }`}
+                  >
+                    {item.direction === 'receivable' ? '+' : '-'}
+                    {formatTry(item.amountTry)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  {item.status !== 'paid' && (
+                    <button
+                      onClick={() => onMarkPaid(item.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0B2147] text-white text-[11px] font-semibold"
+                    >
+                      <CheckCircle2 className="w-3 h-3" />
+                      {t.actions.markPaid}
+                    </button>
+                  )}
+                  <button
+                    onClick={() => openEdit(item)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-800 text-[11px] font-semibold"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    {t.edit}
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
         </div>
 
         <div className="hidden md:block overflow-x-auto">
@@ -319,47 +352,55 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {filtered.map((item) => (
-                <tr key={item.id} className="hover:bg-slate-50">
-                  <td className="py-3.5 px-4 font-mono font-bold text-[#0B2147]">
-                    {item.invoiceNo}
-                  </td>
-                  <td className="py-3.5 px-4 font-semibold text-slate-900">{item.counterparty}</td>
-                  <td className="py-3.5 px-4 text-slate-600">{t.categories[item.category]}</td>
-                  <td className="py-3.5 px-4 tabular-nums">{item.dueDate}</td>
-                  <td
-                    className={`py-3.5 px-4 font-bold tabular-nums ${
-                      item.direction === 'receivable' ? 'text-emerald-700' : 'text-slate-900'
-                    }`}
-                  >
-                    {item.direction === 'receivable' ? '+' : '-'}
-                    {formatTry(item.amountTry)}
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <StatusBadge status={item.status} />
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <div className="inline-flex items-center gap-1.5">
-                      {item.status !== 'paid' && (
-                        <button
-                          onClick={() => onMarkPaid(item.id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0B2147] hover:bg-[#13346B] text-white text-[11px] font-semibold transition-colors"
-                        >
-                          <CheckCircle2 className="w-3 h-3" />
-                          {t.actions.markPaid}
-                        </button>
-                      )}
-                      <button
-                        onClick={() => openEdit(item)}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold"
-                      >
-                        <Pencil className="w-3 h-3" />
-                        {t.edit}
-                      </button>
-                    </div>
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-10 px-4 text-center text-xs text-slate-400">
+                    {lang === 'tr' ? 'Henüz kayıtlı ödeme / fatura bulunmuyor.' : 'No payment records yet.'}
                   </td>
                 </tr>
-              ))}
+              ) : (
+                filtered.map((item) => (
+                  <tr key={item.id} className="hover:bg-slate-50">
+                    <td className="py-3.5 px-4 font-mono font-bold text-[#0B2147]">
+                      {item.invoiceNo}
+                    </td>
+                    <td className="py-3.5 px-4 font-semibold text-slate-900">{item.counterparty}</td>
+                    <td className="py-3.5 px-4 text-slate-600">{t.categories[item.category]}</td>
+                    <td className="py-3.5 px-4 tabular-nums">{item.dueDate}</td>
+                    <td
+                      className={`py-3.5 px-4 font-bold tabular-nums ${
+                        item.direction === 'receivable' ? 'text-emerald-700' : 'text-slate-900'
+                      }`}
+                    >
+                      {item.direction === 'receivable' ? '+' : '-'}
+                      {formatTry(item.amountTry)}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <StatusBadge status={item.status} />
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="inline-flex items-center gap-1.5">
+                        {item.status !== 'paid' && (
+                          <button
+                            onClick={() => onMarkPaid(item.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0B2147] hover:bg-[#13346B] text-white text-[11px] font-semibold transition-colors"
+                          >
+                            <CheckCircle2 className="w-3 h-3" />
+                            {t.actions.markPaid}
+                          </button>
+                        )}
+                        <button
+                          onClick={() => openEdit(item)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          {t.edit}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -377,6 +418,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
               <input
                 type="text"
                 required
+                placeholder="FT-2026-0001"
                 value={form.invoiceNo}
                 onChange={(e) => setForm({ ...form, invoiceNo: e.target.value })}
                 className="w-full border border-slate-300 rounded-lg px-3 py-2"
@@ -387,6 +429,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
               <input
                 type="text"
                 required
+                placeholder="GG.AA.YYYY"
                 value={form.dueDate}
                 onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
                 className="w-full border border-slate-300 rounded-lg px-3 py-2"

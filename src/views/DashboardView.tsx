@@ -55,6 +55,7 @@ interface DashboardViewProps {
   alerts: OperationalAlert[];
   monthlyPerf: MonthlyPerfPoint[];
   schedule: DispatchScheduleItem[];
+  warningDaysThreshold?: number;
   fleetImageUrl?: string;
   partsImageUrl?: string;
   onNavigate: (route: NavRoute) => void;
@@ -72,6 +73,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   alerts,
   monthlyPerf,
   schedule,
+  warningDaysThreshold = 15,
   fleetImageUrl,
   partsImageUrl,
   onNavigate,
@@ -94,6 +96,44 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     () => vehicles.filter((v) => v.status === 'on_road').length,
     [vehicles]
   );
+  const loadingCount = useMemo(
+    () => vehicles.filter((v) => v.status === 'loading').length,
+    [vehicles]
+  );
+  const maintCount = useMemo(
+    () => vehicles.filter((v) => v.status === 'maintenance').length,
+    [vehicles]
+  );
+  const idleCount = useMemo(
+    () => vehicles.filter((v) => v.status === 'idle').length,
+    [vehicles]
+  );
+  const delayedCount = useMemo(
+    () => shipments.filter((s) => s.status === 'delayed').length,
+    [shipments]
+  );
+  const onTimeRateLabel = useMemo(() => {
+    if (shipments.length === 0) return '—';
+    const pct = ((shipments.length - delayedCount) / shipments.length) * 100;
+    return `${pct.toFixed(1).replace('.', ',')}%`;
+  }, [shipments.length, delayedCount]);
+
+  const fleetUtilPct = useMemo(() => {
+    if (vehicles.length === 0) return '0%';
+    return `${Math.round(((onRoadCount + loadingCount) / vehicles.length) * 100)}%`;
+  }, [vehicles.length, onRoadCount, loadingCount]);
+
+  const avgFuelSub = useMemo(() => {
+    if (vehicles.length === 0) {
+      return lang === 'tr' ? 'Filo ort. — L / 100 km' : 'Fleet avg — L / 100 km';
+    }
+    const avg = vehicles.reduce((acc, v) => acc + v.fuelAvgL100, 0) / vehicles.length;
+    const formatted = avg.toFixed(1).replace('.', ',');
+    return lang === 'tr'
+      ? `Filo ort. ${formatted} L / 100 km`
+      : `Fleet avg ${avg.toFixed(1)} L / 100 km`;
+  }, [vehicles, lang]);
+
   const criticalPartsCount = useMemo(
     () => parts.filter((p) => p.stock <= p.minStock).length,
     [parts]
@@ -113,42 +153,67 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         .reduce((acc, p) => acc + p.amountTry, 0),
     [payments]
   );
+  const displayRevenue = useMemo(() => {
+    const totalReceivables = payments
+      .filter((p) => p.direction === 'receivable')
+      .reduce((a, b) => a + b.amountTry, 0);
+    const totalFreight = shipments.reduce((a, b) => a + b.freightAmountTry, 0);
+    return totalReceivables > 0 ? totalReceivables : totalFreight;
+  }, [payments, shipments]);
   const expiringComplianceCount = useMemo(
-    () => compliance.filter((c) => c.daysRemaining <= 15).length,
-    [compliance]
+    () => compliance.filter((c) => c.daysRemaining <= warningDaysThreshold).length,
+    [compliance, warningDaysThreshold]
   );
 
   const fleetPieData = useMemo(() => {
-    const counts = {
-      on_road: vehicles.filter((v) => v.status === 'on_road').length + 12,
-      loading: vehicles.filter((v) => v.status === 'loading').length,
-      maintenance: vehicles.filter((v) => v.status === 'maintenance').length,
-      idle: vehicles.filter((v) => v.status === 'idle').length,
-    };
     return [
-      { name: t.status.on_road, value: counts.on_road, color: '#0B2147' },
-      { name: t.status.loading, value: counts.loading, color: '#2563EB' },
-      { name: t.status.maintenance, value: counts.maintenance, color: '#C41E3A' },
-      { name: t.status.idle, value: counts.idle, color: '#94A3B8' },
+      { name: t.status.on_road, value: onRoadCount, color: '#0B2147' },
+      { name: t.status.loading, value: loadingCount, color: '#2563EB' },
+      { name: t.status.maintenance, value: maintCount, color: '#C41E3A' },
+      { name: t.status.idle, value: idleCount, color: '#94A3B8' },
     ];
-  }, [vehicles, t]);
+  }, [onRoadCount, loadingCount, maintCount, idleCount, t]);
 
   const filteredShipments = useMemo(() => {
     if (shipmentFilter === 'all') return shipments.slice(0, 6);
     return shipments.filter((s) => s.status === shipmentFilter);
   }, [shipments, shipmentFilter]);
 
-  const chartData = useMemo(
-    () =>
-      monthlyPerf.map((m) => ({
+  const chartData = useMemo(() => {
+    if (monthlyPerf.length > 0) {
+      return monthlyPerf.map((m) => ({
         name: lang === 'tr' ? m.monthTr : m.monthEn,
         revenue: m.revenueTryK,
         fuel: m.fuelCostTryK,
         maint: m.maintenanceCostTryK,
         trips: m.trips,
-      })),
-    [monthlyPerf, lang]
-  );
+      }));
+    }
+    if (payments.length > 0 || shipments.length > 0) {
+      const monthLabel = new Date().toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-US', {
+        month: 'short',
+      });
+      const totalIncomeTry =
+        payments.filter((p) => p.direction === 'receivable').reduce((a, b) => a + b.amountTry, 0) ||
+        shipments.reduce((a, b) => a + b.freightAmountTry, 0);
+      const fuelTry = payments
+        .filter((p) => p.category === 'fuel')
+        .reduce((a, b) => a + b.amountTry, 0);
+      const maintTry = payments
+        .filter((p) => p.category === 'maintenance' || p.category === 'parts_supply')
+        .reduce((a, b) => a + b.amountTry, 0);
+      return [
+        {
+          name: monthLabel,
+          revenue: Math.round(totalIncomeTry / 1000),
+          fuel: Math.round(fuelTry / 1000),
+          maint: Math.round(maintTry / 1000),
+          trips: shipments.length,
+        },
+      ];
+    }
+    return [];
+  }, [monthlyPerf, payments, shipments, lang]);
 
   return (
     <div className="space-y-6">
@@ -186,11 +251,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
               <div>
                 <div className="text-[11px] text-slate-300">{t.dashboard.activeTrucks}</div>
-                <div className="text-lg font-extrabold tabular-nums">{onRoadCount + 12} / 22</div>
+                <div className="text-lg font-extrabold tabular-nums">
+                  {onRoadCount} / {vehicles.length}
+                </div>
               </div>
               <div>
                 <div className="text-[11px] text-slate-300">{t.dashboard.onTimeRate}</div>
-                <div className="text-lg font-extrabold text-emerald-300 tabular-nums">96,4%</div>
+                <div className="text-lg font-extrabold text-emerald-300 tabular-nums">
+                  {onTimeRateLabel}
+                </div>
               </div>
               <div>
                 <div className="text-[11px] text-slate-300">{t.dashboard.delayedCount}</div>
@@ -303,15 +372,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         <KpiCard
           title={t.dashboard.kpiFleetTitle}
-          value="81,8%"
-          subtitle={t.dashboard.kpiFleetSub}
+          value={fleetUtilPct}
+          subtitle={
+            lang === 'tr'
+              ? `${onRoadCount} yolda · ${loadingCount} yüklemede · ${maintCount} bakımda · ${idleCount} garajda`
+              : `${onRoadCount} on road · ${loadingCount} loading · ${maintCount} workshop · ${idleCount} ready`
+          }
           icon={Activity}
           accent="navy"
-          trend="+3,2%"
         />
         <KpiCard
           title={t.dashboard.kpiRevenueTitle}
-          value="₺1.920.000"
+          value={formatTry(displayRevenue)}
           subtitle={
             lang === 'tr'
               ? `Bekleyen tahsilat: ${formatTry(pendingReceivables)}`
@@ -319,19 +391,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           }
           icon={Wallet}
           accent="emerald"
-          trend="+6,4%"
         />
         <KpiCard
           title={t.dashboard.kpiComplianceTitle}
           value={`${expiringComplianceCount}`}
-          subtitle={t.dashboard.kpiComplianceSub}
+          subtitle={
+            lang === 'tr'
+              ? `${warningDaysThreshold} gün içinde yenilenecek evrak`
+              : `Documents expiring within ${warningDaysThreshold} days`
+          }
           icon={ShieldAlert}
           accent="crimson"
         />
         <KpiCard
           title={t.dashboard.kpiFuelTitle}
-          value="96,4%"
-          subtitle={t.dashboard.kpiFuelSub}
+          value={onTimeRateLabel}
+          subtitle={avgFuelSub}
           icon={Fuel}
           accent="amber"
         />
@@ -373,62 +448,70 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
 
           <div className="h-[265px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              {chartTab === 'revenue' ? (
-                <AreaChart data={chartData} margin={{ top: 10, right: 12, left: -10, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="navyGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#0B2147" stopOpacity={0.28} />
-                      <stop offset="95%" stopColor="#0B2147" stopOpacity={0.02} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                  <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#64748B' }} />
-                  <YAxis tick={{ fontSize: 12, fill: '#64748B' }} />
-                  <Tooltip
-                    contentStyle={{
-                      borderRadius: '10px',
-                      border: '1px solid #E2E8F0',
-                      fontSize: '12px',
-                    }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="revenue"
-                    name={lang === 'tr' ? 'Navlun Geliri (₺ Bin)' : 'Freight Revenue (₺K)'}
-                    stroke="#0B2147"
-                    strokeWidth={2.5}
-                    fillOpacity={1}
-                    fill="url(#navyGrad)"
-                  />
-                </AreaChart>
-              ) : (
-                <BarChart data={chartData} margin={{ top: 10, right: 12, left: -10, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                  <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#64748B' }} />
-                  <YAxis tick={{ fontSize: 12, fill: '#64748B' }} />
-                  <Tooltip
-                    contentStyle={{
-                      borderRadius: '10px',
-                      border: '1px solid #E2E8F0',
-                      fontSize: '12px',
-                    }}
-                  />
-                  <Bar
-                    dataKey="fuel"
-                    name={lang === 'tr' ? 'Akaryakıt (₺ Bin)' : 'Diesel Fuel (₺K)'}
-                    fill="#0B2147"
-                    radius={[5, 5, 0, 0]}
-                  />
-                  <Bar
-                    dataKey="maint"
-                    name={lang === 'tr' ? 'Bakım & Parça (₺ Bin)' : 'Maintenance & Parts (₺K)'}
-                    fill="#C41E3A"
-                    radius={[5, 5, 0, 0]}
-                  />
-                </BarChart>
-              )}
-            </ResponsiveContainer>
+            {chartData.length === 0 ? (
+              <div className="h-full w-full rounded-xl border border-dashed border-slate-200 bg-slate-50/60 flex items-center justify-center p-6 text-center text-xs text-slate-500">
+                {lang === 'tr'
+                  ? 'Henüz performans verisi yok. Sefer ve ödeme kayıtları eklendikçe grafik otomatik oluşacaktır.'
+                  : 'No performance data yet. Charts will populate automatically as shipments and payments are added.'}
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                {chartTab === 'revenue' ? (
+                  <AreaChart data={chartData} margin={{ top: 10, right: 12, left: -10, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="navyGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#0B2147" stopOpacity={0.28} />
+                        <stop offset="95%" stopColor="#0B2147" stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                    <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#64748B' }} />
+                    <YAxis tick={{ fontSize: 12, fill: '#64748B' }} />
+                    <Tooltip
+                      contentStyle={{
+                        borderRadius: '10px',
+                        border: '1px solid #E2E8F0',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="revenue"
+                      name={lang === 'tr' ? 'Navlun Geliri (₺ Bin)' : 'Freight Revenue (₺K)'}
+                      stroke="#0B2147"
+                      strokeWidth={2.5}
+                      fillOpacity={1}
+                      fill="url(#navyGrad)"
+                    />
+                  </AreaChart>
+                ) : (
+                  <BarChart data={chartData} margin={{ top: 10, right: 12, left: -10, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                    <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#64748B' }} />
+                    <YAxis tick={{ fontSize: 12, fill: '#64748B' }} />
+                    <Tooltip
+                      contentStyle={{
+                        borderRadius: '10px',
+                        border: '1px solid #E2E8F0',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Bar
+                      dataKey="fuel"
+                      name={lang === 'tr' ? 'Akaryakıt (₺ Bin)' : 'Diesel Fuel (₺K)'}
+                      fill="#0B2147"
+                      radius={[5, 5, 0, 0]}
+                    />
+                    <Bar
+                      dataKey="maint"
+                      name={lang === 'tr' ? 'Bakım & Parça (₺ Bin)' : 'Maintenance & Parts (₺K)'}
+                      fill="#C41E3A"
+                      radius={[5, 5, 0, 0]}
+                    />
+                  </BarChart>
+                )}
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
 
@@ -441,57 +524,63 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </span>
           </div>
           <div className="flex-1 space-y-2.5 overflow-y-auto max-h-[272px] pr-1">
-            {alerts.map((al) => (
-              <div
-                key={al.id}
-                className="p-3 rounded-xl border border-slate-200/80 bg-slate-50/70 hover:bg-slate-50 transition-colors"
-              >
-                <div className="flex items-start gap-2.5">
-                  {al.severity === 'critical' ? (
-                    <AlertCircle className="w-4 h-4 text-[#C41E3A] shrink-0 mt-0.5" />
-                  ) : al.severity === 'warning' ? (
-                    <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                  ) : (
-                    <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10.5px] font-bold uppercase tracking-wide text-slate-500">
-                        {lang === 'tr'
-                          ? al.domain
-                          : al.domain === 'Sigorta - Muayene'
-                          ? t.nav.insurance
-                          : al.domain === 'DAF Parça'
-                          ? t.nav.parts
-                          : al.domain === 'Nakliye İşlemleri'
-                          ? t.nav.transport
-                          : al.domain === 'SSK - Maliye'
-                          ? t.nav.taxSgk
-                          : t.nav.payments}
-                      </span>
-                      <span className="text-[10.5px] text-slate-400">
-                        {lang === 'tr'
-                          ? al.timestamp
-                          : al.timestamp.replace('dk önce', 'm ago').replace('sa önce', 'h ago')}
-                      </span>
+            {alerts.length === 0 ? (
+              <div className="h-full min-h-[180px] flex items-center justify-center text-center text-xs text-slate-400">
+                {lang === 'tr' ? 'Aktif uyarı bulunmuyor.' : 'No active alerts.'}
+              </div>
+            ) : (
+              alerts.map((al) => (
+                <div
+                  key={al.id}
+                  className="p-3 rounded-xl border border-slate-200/80 bg-slate-50/70 hover:bg-slate-50 transition-colors"
+                >
+                  <div className="flex items-start gap-2.5">
+                    {al.severity === 'critical' ? (
+                      <AlertCircle className="w-4 h-4 text-[#C41E3A] shrink-0 mt-0.5" />
+                    ) : al.severity === 'warning' ? (
+                      <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                    ) : (
+                      <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10.5px] font-bold uppercase tracking-wide text-slate-500">
+                          {lang === 'tr'
+                            ? al.domain
+                            : al.domain === 'Sigorta - Muayene'
+                            ? t.nav.insurance
+                            : al.domain === 'DAF Parça'
+                            ? t.nav.parts
+                            : al.domain === 'Nakliye İşlemleri'
+                            ? t.nav.transport
+                            : al.domain === 'SSK - Maliye'
+                            ? t.nav.taxSgk
+                            : t.nav.payments}
+                        </span>
+                        <span className="text-[10.5px] text-slate-400">
+                          {lang === 'tr'
+                            ? al.timestamp
+                            : al.timestamp.replace('dk önce', 'm ago').replace('sa önce', 'h ago')}
+                        </span>
+                      </div>
+                      <p className="text-xs font-bold text-slate-900 mt-0.5">
+                        {lang === 'tr' ? al.titleTr : al.titleEn}
+                      </p>
+                      <p className="text-[11.5px] text-slate-600 mt-0.5 leading-snug">
+                        {lang === 'tr' ? al.detailTr : al.detailEn}
+                      </p>
+                      <button
+                        onClick={() => onNavigate(al.targetRoute)}
+                        className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#0B2147] hover:text-[#A81B33]"
+                      >
+                        {t.dashboard.viewModule}
+                        <ArrowRight className="w-3 h-3" />
+                      </button>
                     </div>
-                    <p className="text-xs font-bold text-slate-900 mt-0.5">
-                      {lang === 'tr' ? al.titleTr : al.titleEn}
-                    </p>
-                    <p className="text-[11.5px] text-slate-600 mt-0.5 leading-snug">
-                      {lang === 'tr' ? al.detailTr : al.detailEn}
-                    </p>
-                    <button
-                      onClick={() => onNavigate(al.targetRoute)}
-                      className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#0B2147] hover:text-[#A81B33]"
-                    >
-                      {t.dashboard.viewModule}
-                      <ArrowRight className="w-3 h-3" />
-                    </button>
                   </div>
                 </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       </div>
@@ -532,48 +621,54 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           {/* Mobile Native Shipment Cards */}
           <div className="md:hidden divide-y divide-slate-100">
-            {filteredShipments.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => onSelectShipment(s)}
-                className="w-full text-left p-4 hover:bg-slate-50 active:bg-slate-100 transition-colors space-y-2"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-bold text-[#0B2147]">{s.id}</span>
-                  <StatusBadge status={s.status} />
-                </div>
-                <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-[#A81B33] shrink-0" />
-                  <span className="truncate">
-                    {s.origin} → {s.destination}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-[11px] text-slate-500">
-                  <span>
-                    <strong className="text-slate-800">{s.plate}</strong> · {s.driverName}
-                  </span>
-                  <span className="tabular-nums font-medium">{s.eta}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${
-                        s.status === 'delayed'
-                          ? 'bg-[#C41E3A]'
-                          : s.status === 'delivered'
-                          ? 'bg-emerald-500'
-                          : 'bg-[#0B2147]'
-                      }`}
-                      style={{ width: `${s.progressPct}%` }}
-                    />
+            {filteredShipments.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-400">
+                {lang === 'tr' ? 'Henüz kayıtlı sefer bulunmuyor.' : 'No shipments recorded yet.'}
+              </div>
+            ) : (
+              filteredShipments.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => onSelectShipment(s)}
+                  className="w-full text-left p-4 hover:bg-slate-50 active:bg-slate-100 transition-colors space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-bold text-[#0B2147]">{s.id}</span>
+                    <StatusBadge status={s.status} />
                   </div>
-                  <span className="text-[11px] font-bold text-slate-700 tabular-nums">
-                    %{s.progressPct}
-                  </span>
-                </div>
-              </button>
-            ))}
+                  <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-[#A81B33] shrink-0" />
+                    <span className="truncate">
+                      {s.origin} → {s.destination}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-500">
+                    <span>
+                      <strong className="text-slate-800">{s.plate}</strong> · {s.driverName}
+                    </span>
+                    <span className="tabular-nums font-medium">{s.eta}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${
+                          s.status === 'delayed'
+                            ? 'bg-[#C41E3A]'
+                            : s.status === 'delivered'
+                            ? 'bg-emerald-500'
+                            : 'bg-[#0B2147]'
+                        }`}
+                        style={{ width: `${s.progressPct}%` }}
+                      />
+                    </div>
+                    <span className="text-[11px] font-bold text-slate-700 tabular-nums">
+                      %{s.progressPct}
+                    </span>
+                  </div>
+                </button>
+              ))
+            )}
           </div>
 
           <div className="hidden md:block overflow-x-auto">
@@ -589,57 +684,65 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {filteredShipments.map((s) => (
-                  <tr
-                    key={s.id}
-                    onClick={() => onSelectShipment(s)}
-                    className="hover:bg-slate-50/90 cursor-pointer transition-colors"
-                  >
-                    <td className="py-3.5 px-4 font-mono font-semibold text-[#0B2147] whitespace-nowrap">
-                      {s.id}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-bold text-slate-900">{s.plate}</div>
-                      <div className="text-[11px] text-slate-500">{s.driverName}</div>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-semibold text-slate-800 flex items-center gap-1">
-                        <MapPin className="w-3 h-3 text-[#A81B33] shrink-0" />
-                        <span>
-                          {s.origin} → {s.destination}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-500">
-                        {s.cargo} · {s.weightTons} t
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 min-w-[110px]">
-                      <div className="flex items-center gap-2">
-                        <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                          <div
-                            className={`h-full rounded-full ${
-                              s.status === 'delayed'
-                                ? 'bg-[#C41E3A]'
-                                : s.status === 'delivered'
-                                ? 'bg-emerald-500'
-                                : 'bg-[#0B2147]'
-                            }`}
-                            style={{ width: `${s.progressPct}%` }}
-                          />
-                        </div>
-                        <span className="text-[11px] font-semibold text-slate-600 tabular-nums">
-                          %{s.progressPct}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 font-medium text-slate-700 tabular-nums whitespace-nowrap">
-                      {s.eta}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <StatusBadge status={s.status} />
+                {filteredShipments.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-10 px-4 text-center text-xs text-slate-400">
+                      {lang === 'tr' ? 'Henüz kayıtlı sefer bulunmuyor.' : 'No shipments recorded yet.'}
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  filteredShipments.map((s) => (
+                    <tr
+                      key={s.id}
+                      onClick={() => onSelectShipment(s)}
+                      className="hover:bg-slate-50/90 cursor-pointer transition-colors"
+                    >
+                      <td className="py-3.5 px-4 font-mono font-semibold text-[#0B2147] whitespace-nowrap">
+                        {s.id}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-bold text-slate-900">{s.plate}</div>
+                        <div className="text-[11px] text-slate-500">{s.driverName}</div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-semibold text-slate-800 flex items-center gap-1">
+                          <MapPin className="w-3 h-3 text-[#A81B33] shrink-0" />
+                          <span>
+                            {s.origin} → {s.destination}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {s.cargo} · {s.weightTons} t
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4 min-w-[110px]">
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${
+                                s.status === 'delayed'
+                                  ? 'bg-[#C41E3A]'
+                                  : s.status === 'delivered'
+                                  ? 'bg-emerald-500'
+                                  : 'bg-[#0B2147]'
+                              }`}
+                              style={{ width: `${s.progressPct}%` }}
+                            />
+                          </div>
+                          <span className="text-[11px] font-semibold text-slate-600 tabular-nums">
+                            %{s.progressPct}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4 font-medium text-slate-700 tabular-nums whitespace-nowrap">
+                        {s.eta}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <StatusBadge status={s.status} />
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -657,13 +760,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
-                      data={fleetPieData}
+                      data={
+                        vehicles.length === 0
+                          ? [{ name: 'empty', value: 1, color: '#E2E8F0' }]
+                          : fleetPieData
+                      }
                       dataKey="value"
                       innerRadius={34}
                       outerRadius={54}
-                      paddingAngle={3}
+                      paddingAngle={vehicles.length === 0 ? 0 : 3}
                     >
-                      {fleetPieData.map((entry) => (
+                      {(vehicles.length === 0
+                        ? [{ name: 'empty', value: 1, color: '#E2E8F0' }]
+                        : fleetPieData
+                      ).map((entry) => (
                         <Cell key={entry.name} fill={entry.color} />
                       ))}
                     </Pie>
@@ -694,27 +804,35 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <Clock className="w-4 h-4 text-slate-400" />
             </div>
             <div className="space-y-3">
-              {schedule.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-2 pb-2.5 border-b last:border-b-0 last:pb-0 border-slate-100"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="px-2 py-1 rounded bg-slate-100 font-mono text-[11px] font-bold text-[#0B2147]">
-                      {item.time}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-slate-900 truncate">
-                        {item.plate} · {item.route}
-                      </p>
-                      <p className="text-[11px] text-slate-500 truncate">
-                        {item.driver} · {item.bay}
-                      </p>
-                    </div>
-                  </div>
-                  <StatusBadge status={item.status} />
+              {schedule.length === 0 ? (
+                <div className="py-6 text-center text-xs text-slate-400">
+                  {lang === 'tr'
+                    ? 'Bugün için planlı sevkiyat kaydı yok.'
+                    : 'No scheduled dispatches for today.'}
                 </div>
-              ))}
+              ) : (
+                schedule.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-2 pb-2.5 border-b last:border-b-0 last:pb-0 border-slate-100"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="px-2 py-1 rounded bg-slate-100 font-mono text-[11px] font-bold text-[#0B2147]">
+                        {item.time}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate">
+                          {item.plate} · {item.route}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {item.driver} · {item.bay}
+                        </p>
+                      </div>
+                    </div>
+                    <StatusBadge status={item.status} />
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>
