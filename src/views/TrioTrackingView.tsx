@@ -67,10 +67,13 @@ export const TrioTrackingView: React.FC<TrioTrackingViewProps> = ({
       zoom: 6,
       zoomControl: true,
     });
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      maxZoom: 19,
-    }).addTo(map);
+    L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+      {
+        attribution: 'Tiles &copy; Esri',
+        maxZoom: 19,
+      }
+    ).addTo(map);
     const layer = L.layerGroup().addTo(map);
     mapRef.current = map;
     markersRef.current = layer;
