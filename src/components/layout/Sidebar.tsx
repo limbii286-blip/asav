@@ -145,23 +145,36 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Nakliye İşlemleri (Expandable) */}
         <div className="pt-0.5">
-          <button
-            onClick={() => {
-              setTransportOpen((o) => !o);
-              if (!isTransportActive) handleNav('transport-shipments');
-            }}
-            className={navItemClass(isTransportActive)}
-          >
-            <span className="flex items-center gap-3">
+          <div className={navItemClass(isTransportActive)}>
+            <button
+              type="button"
+              onClick={() => {
+                setTransportOpen(true);
+                if (!isTransportActive) handleNav('transport-shipments');
+              }}
+              className="flex-1 flex items-center gap-3 text-left min-w-0"
+            >
               <Truck className="w-4 h-4 shrink-0" />
-              <span>{t.nav.transport}</span>
-            </span>
-            {transportOpen ? (
-              <ChevronDown className="w-4 h-4 opacity-80" />
-            ) : (
-              <ChevronRight className="w-4 h-4 opacity-80" />
-            )}
-          </button>
+              <span className="truncate">{t.nav.transport}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTransportOpen((o) => !o)}
+              aria-expanded={transportOpen}
+              aria-label={
+                lang === 'tr'
+                  ? 'Nakliye alt menüsünü aç/kapat'
+                  : 'Toggle transport submenu'
+              }
+              className="p-1.5 -mr-1.5 rounded-lg hover:bg-white/15 transition-colors shrink-0"
+            >
+              {transportOpen ? (
+                <ChevronDown className="w-4 h-4 opacity-85" />
+              ) : (
+                <ChevronRight className="w-4 h-4 opacity-85" />
+              )}
+            </button>
+          </div>
           {transportOpen && (
             <div className="mt-1 space-y-0.5">
               <button
@@ -260,30 +273,43 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* DAF Parça (Expandable) */}
         <div className="pt-0.5">
-          <button
-            onClick={() => {
-              setPartsOpen((o) => !o);
-              if (!isPartsActive) handleNav('parts-filters');
-            }}
-            className={navItemClass(isPartsActive)}
-          >
-            <span className="flex items-center gap-3">
+          <div className={navItemClass(isPartsActive)}>
+            <button
+              type="button"
+              onClick={() => {
+                setPartsOpen(true);
+                if (!isPartsActive) handleNav('parts-filters');
+              }}
+              className="flex-1 flex items-center gap-3 text-left min-w-0"
+            >
               <Wrench className="w-4 h-4 shrink-0" />
-              <span>{t.nav.parts}</span>
-            </span>
-            <span className="flex items-center gap-1.5">
+              <span className="truncate">{t.nav.parts}</span>
+            </button>
+            <span className="flex items-center gap-1 shrink-0">
               {lowStockCount > 0 && (
                 <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-red-500/25 text-red-200 border border-red-400/30 tabular-nums">
                   {lowStockCount}
                 </span>
               )}
-              {partsOpen ? (
-                <ChevronDown className="w-4 h-4 opacity-80" />
-              ) : (
-                <ChevronRight className="w-4 h-4 opacity-80" />
-              )}
+              <button
+                type="button"
+                onClick={() => setPartsOpen((o) => !o)}
+                aria-expanded={partsOpen}
+                aria-label={
+                  lang === 'tr'
+                    ? 'DAF Parça alt menüsünü aç/kapat'
+                    : 'Toggle parts submenu'
+                }
+                className="p-1.5 -mr-1.5 rounded-lg hover:bg-white/15 transition-colors"
+              >
+                {partsOpen ? (
+                  <ChevronDown className="w-4 h-4 opacity-85" />
+                ) : (
+                  <ChevronRight className="w-4 h-4 opacity-85" />
+                )}
+              </button>
             </span>
-          </button>
+          </div>
           {partsOpen && (
             <div className="mt-1 space-y-0.5">
               <button
