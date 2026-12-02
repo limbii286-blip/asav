@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 interface ModalProps {
@@ -28,13 +29,18 @@ export const Modal: React.FC<ModalProps> = ({ open, onClose, title, children }) 
 
   if (!open) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div
         className="asav-backdrop-in fixed inset-0 bg-slate-950/55 backdrop-blur-[2px]"
         onClick={onClose}
       />
-      <div className="asav-modal-in relative z-10 w-full max-w-lg max-h-[90dvh] flex flex-col bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden pb-[env(safe-area-inset-bottom)]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="asav-modal-in relative z-10 w-full max-w-lg max-h-[90dvh] flex flex-col bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden pb-[env(safe-area-inset-bottom)]"
+      >
         <div className="sm:hidden flex justify-center pt-2 pb-1 bg-[#0B2147]">
           <span className="w-10 h-1 rounded-full bg-white/30" />
         </div>
@@ -50,6 +56,7 @@ export const Modal: React.FC<ModalProps> = ({ open, onClose, title, children }) 
         </div>
         <div className="p-4 sm:p-6 overflow-y-auto">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

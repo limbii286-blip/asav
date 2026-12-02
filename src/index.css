@@ -163,7 +163,7 @@
 }
 
 .asav-view-enter {
-  animation: asavViewEnter 160ms ease-out both;
+  animation: asavViewEnter 160ms ease-out backwards;
 }
 
 .asav-toast-in {
