@@ -28,6 +28,7 @@ interface SidebarProps {
   onCloseMobile: () => void;
   managerName?: string;
   managerRole?: string;
+  logoUrl?: string;
   activeTrucksCount: number;
   totalTrucksCount: number;
   onLogout: () => void;
@@ -43,6 +44,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
   managerName,
   managerRole,
+  logoUrl,
   activeTrucksCount,
   totalTrucksCount,
   onLogout,
@@ -93,7 +95,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const sidebarContent = (
     <aside className="w-[268px] h-full flex flex-col bg-gradient-to-b from-[#0B2147] via-[#091C3D] to-[#06132B] text-white border-r border-white/10 select-none">
       {/* Curved White ASAV Crest Pocket (Reference Image 1 Signature) */}
-      <div className="relative bg-white pt-4 pb-5 px-4 rounded-br-[36px] shadow-lg">
+      <div className="relative bg-white pt-3 pb-4 px-4 rounded-br-[36px] shadow-lg">
         <button
           onClick={onCloseMobile}
           className="lg:hidden absolute top-3 right-3 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
@@ -106,7 +108,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           className="w-full flex justify-center focus:outline-none"
           title={t.brandName}
         >
-          <AsavLogo />
+          <AsavLogo logoUrl={logoUrl} />
         </button>
         <div className="mt-1 h-1 w-24 mx-auto rounded-full bg-gradient-to-r from-[#0B2147] via-[#A81B33] to-[#0B2147]" />
         {managerName && (

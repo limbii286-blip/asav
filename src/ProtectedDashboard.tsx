@@ -56,6 +56,7 @@ export function ProtectedDashboard() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
+  const [logoUrl, setLogoUrl] = useState<string | undefined>(undefined);
   const [fleetImageUrl, setFleetImageUrl] = useState<string | undefined>(undefined);
   const [partsImageUrl, setPartsImageUrl] = useState<string | undefined>(undefined);
   const [warningDaysDraft, setWarningDaysDraft] = useState(15);
@@ -141,9 +142,11 @@ export function ProtectedDashboard() {
       .then((assetSnap) => {
         if (assetSnap.exists()) {
           const data = assetSnap.data() as {
+            logoUrl?: string;
             fleetOpsUrl?: string;
             partsWarehouseUrl?: string;
           };
+          setLogoUrl(data.logoUrl);
           setFleetImageUrl(data.fleetOpsUrl);
           setPartsImageUrl(data.partsWarehouseUrl);
         }
@@ -821,6 +824,7 @@ export function ProtectedDashboard() {
           onCloseMobile={() => setMobileMenuOpen(false)}
           managerName={snapshot.companyProfile.managerName}
           managerRole={managerRole}
+          logoUrl={logoUrl}
           activeTrucksCount={snapshot.vehicles.filter((v) => v.status === 'on_road').length}
           totalTrucksCount={snapshot.vehicles.length}
           onLogout={handleLogout}

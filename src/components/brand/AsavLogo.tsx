@@ -2,9 +2,26 @@ import React from 'react';
 
 interface AsavLogoProps {
   compact?: boolean;
+  logoUrl?: string;
 }
 
-export const AsavLogo: React.FC<AsavLogoProps> = ({ compact = false }) => {
+export const AsavLogo: React.FC<AsavLogoProps> = ({ compact = false, logoUrl }) => {
+  if (logoUrl) {
+    return (
+      <div className="flex flex-col items-center select-none">
+        <img
+          src={logoUrl}
+          alt="Ada Sakarya Ağır Vasıta ASAV Logo"
+          className={
+            compact
+              ? 'w-32 h-auto object-contain select-none'
+              : 'w-[208px] max-w-full h-auto object-contain select-none'
+          }
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col items-center select-none">
       <svg
