@@ -17,47 +17,13 @@ import { useLanguage } from '../i18n/translations';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
 import { exportSheetToExcel } from '../utils/excel';
+import { enrichVehicleTelemetry } from '../utils/trioTelemetry';
 
 interface TrioTrackingViewProps {
   vehicles: Vehicle[];
   trioConfig: TrioConfig;
   onSyncTrio: () => Promise<void>;
   onSaveTrioConfig: (config: TrioConfig) => Promise<void>;
-}
-
-const DEFAULT_COORDS: Record<
-  string,
-  { lat: number; lng: number; speedKmh: number; ignition: 'on' | 'idle' | 'off'; fuelLevelPct: number }
-> = {
-  '54 ASV 041': { lat: 40.928, lng: 29.318, speedKmh: 84, ignition: 'on', fuelLevelPct: 78 },
-  '54 ASV 108': { lat: 41.716, lng: 26.355, speedKmh: 12, ignition: 'idle', fuelLevelPct: 64 },
-  '54 ASV 023': { lat: 40.799, lng: 32.198, speedKmh: 88, ignition: 'on', fuelLevelPct: 82 },
-  '54 ASV 215': { lat: 36.916, lng: 34.895, speedKmh: 81, ignition: 'on', fuelLevelPct: 54 },
-  '54 ASV 067': { lat: 41.958, lng: 26.648, speedKmh: 0, ignition: 'idle', fuelLevelPct: 71 },
-  '54 ASV 119': { lat: 40.713, lng: 30.362, speedKmh: 0, ignition: 'idle', fuelLevelPct: 92 },
-  '54 ASV 304': { lat: 43.075, lng: 25.617, speedKmh: 86, ignition: 'on', fuelLevelPct: 68 },
-  '54 ASV 088': { lat: 40.757, lng: 30.402, speedKmh: 0, ignition: 'off', fuelLevelPct: 96 },
-  '54 ASV 172': { lat: 40.755, lng: 30.398, speedKmh: 0, ignition: 'off', fuelLevelPct: 45 },
-  '54 ASV 250': { lat: 40.756, lng: 30.404, speedKmh: 0, ignition: 'off', fuelLevelPct: 52 },
-};
-
-export function enrichVehicleTelemetry(v: Vehicle): Vehicle {
-  const fallback = DEFAULT_COORDS[v.plate] || {
-    lat: 40.756,
-    lng: 30.401,
-    speedKmh: v.status === 'on_road' ? 82 : 0,
-    ignition: v.status === 'on_road' ? ('on' as const) : ('off' as const),
-    fuelLevelPct: 75,
-  };
-  return {
-    ...v,
-    lat: v.lat ?? fallback.lat,
-    lng: v.lng ?? fallback.lng,
-    speedKmh: v.speedKmh ?? fallback.speedKmh,
-    ignition: v.ignition ?? fallback.ignition,
-    fuelLevelPct: v.fuelLevelPct ?? fallback.fuelLevelPct,
-    lastSignalAt: v.lastSignalAt ?? '02.12 · 13:52',
-  };
 }
 
 export const TrioTrackingView: React.FC<TrioTrackingViewProps> = ({
@@ -201,13 +167,13 @@ export const TrioTrackingView: React.FC<TrioTrackingViewProps> = ({
     <div className="space-y-5">
       {/* Header Control Strip */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#0B2147] text-white flex items-center justify-center">
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-[#0B2147] text-white flex items-center justify-center shrink-0">
             <Radio className="w-5 h-5 text-emerald-400" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-bold text-slate-900">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900">
                 {lang === 'tr'
                   ? 'Trio Mobil · Canlı Araç Takip & Telemetri'
                   : 'Trio Mobil · Live Fleet GPS & Telemetry'}
@@ -265,10 +231,10 @@ export const TrioTrackingView: React.FC<TrioTrackingViewProps> = ({
       {/* Map + Live Vehicle List */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
         <div className="xl:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div ref={mapContainerRef} className="w-full h-[460px] z-10" />
+          <div ref={mapContainerRef} className="w-full h-[320px] sm:h-[440px] z-10" />
         </div>
 
-        <div className="xl:col-span-5 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden h-[460px]">
+        <div className="xl:col-span-5 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden max-h-[380px] xl:h-[440px]">
           <div className="p-3.5 border-b border-slate-200">
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />

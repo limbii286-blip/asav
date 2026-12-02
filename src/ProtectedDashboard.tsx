@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
-import { auth, db } from './firebase';
+import { auth } from './firebase';
+import { db } from './firestoreClient';
 import {
   CompanyProfile,
   ComplianceItem,
@@ -23,7 +24,6 @@ import { Sidebar } from './components/layout/Sidebar';
 import { TopBar } from './components/layout/TopBar';
 import { DashboardView } from './views/DashboardView';
 import { TransportView } from './views/TransportView';
-import { TrioTrackingView, enrichVehicleTelemetry } from './views/TrioTrackingView';
 import { PaymentsView } from './views/PaymentsView';
 import { PersonnelView } from './views/PersonnelView';
 import { InsuranceView } from './views/InsuranceView';
@@ -34,7 +34,12 @@ import { SlideOver } from './components/common/SlideOver';
 import { Modal } from './components/common/Modal';
 import { StatusBadge } from './components/common/StatusBadge';
 import { exportFullOperationsWorkbook } from './utils/excel';
+import { enrichVehicleTelemetry } from './utils/trioTelemetry';
 import { CheckCircle2, Lock, Trash2 } from 'lucide-react';
+
+const TrioTrackingView = lazy(() =>
+  import('./views/TrioTrackingView').then((m) => ({ default: m.TrioTrackingView }))
+);
 
 const DEFAULT_TRIO_CONFIG: TrioConfig = {
   mode: 'demo',
@@ -740,12 +745,20 @@ export function ProtectedDashboard() {
             )}
 
             {activeRoute === 'transport-trio' && (
-              <TrioTrackingView
-                vehicles={snapshot.vehicles}
-                trioConfig={snapshot.trioConfig || DEFAULT_TRIO_CONFIG}
-                onSyncTrio={handleSyncTrio}
-                onSaveTrioConfig={handleSaveTrioConfig}
-              />
+              <Suspense
+                fallback={
+                  <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+                    {lang === 'tr' ? 'Harita yükleniyor...' : 'Loading map...'}
+                  </div>
+                }
+              >
+                <TrioTrackingView
+                  vehicles={snapshot.vehicles}
+                  trioConfig={snapshot.trioConfig || DEFAULT_TRIO_CONFIG}
+                  onSyncTrio={handleSyncTrio}
+                  onSaveTrioConfig={handleSaveTrioConfig}
+                />
+              </Suspense>
             )}
 
             {activeRoute === 'payments' && (
@@ -841,7 +854,7 @@ export function ProtectedDashboard() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-500 font-semibold mb-1">Plaka</label>
                   <input

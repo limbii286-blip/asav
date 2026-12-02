@@ -140,7 +140,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const unreadCount = readAll ? 0 : alerts.length;
 
   return (
-    <header className="h-16 bg-[#0B2147] text-white border-b border-white/10 px-4 lg:px-6 flex items-center justify-between gap-4 sticky top-0 z-20 shadow-sm">
+    <header className="h-16 bg-[#0B2147] text-white border-b border-white/10 px-3 lg:px-6 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-20 shadow-sm">
       {/* Left: Mobile trigger + Breadcrumb */}
       <div className="flex items-center gap-3 min-w-0">
         <button
@@ -268,7 +268,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             )}
           </button>
           {notifOpen && (
-            <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 z-50 overflow-hidden">
+            <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-[68px] sm:top-auto sm:mt-2 sm:w-96 bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 z-50 overflow-hidden">
               <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
                 <span className="text-xs font-bold text-[#0B2147]">{t.notifications}</span>
                 <button

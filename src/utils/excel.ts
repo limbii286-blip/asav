@@ -1,7 +1,7 @@
-import * as XLSX from 'xlsx';
+import type * as XLSXType from 'xlsx';
 import { DashboardSnapshot, Language } from '../types';
 
-function fitColumnWidths(rows: Record<string, unknown>[]): XLSX.ColInfo[] {
+function fitColumnWidths(rows: Record<string, unknown>[]): XLSXType.ColInfo[] {
   if (rows.length === 0) return [];
   const keys = Object.keys(rows[0]);
   return keys.map((key) => {
@@ -14,7 +14,8 @@ function fitColumnWidths(rows: Record<string, unknown>[]): XLSX.ColInfo[] {
 }
 
 function appendSheet(
-  wb: XLSX.WorkBook,
+  XLSX: typeof XLSXType,
+  wb: XLSXType.WorkBook,
   sheetName: string,
   rows: Record<string, unknown>[]
 ): void {
@@ -24,20 +25,22 @@ function appendSheet(
   XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
 }
 
-export function exportSheetToExcel(
+export async function exportSheetToExcel(
   sheetName: string,
   fileName: string,
   rows: Record<string, unknown>[]
-): void {
+): Promise<void> {
+  const XLSX = await import('xlsx');
   const wb = XLSX.utils.book_new();
-  appendSheet(wb, sheetName, rows);
+  appendSheet(XLSX, wb, sheetName, rows);
   XLSX.writeFile(wb, fileName);
 }
 
-export function exportFullOperationsWorkbook(
+export async function exportFullOperationsWorkbook(
   snapshot: DashboardSnapshot,
   lang: Language
-): void {
+): Promise<void> {
+  const XLSX = await import('xlsx');
   const wb = XLSX.utils.book_new();
   const dateStamp = new Date().toISOString().slice(0, 10);
 
@@ -49,7 +52,7 @@ export function exportFullOperationsWorkbook(
     .reduce((a, b) => a + b.amountTry, 0);
 
   // 1. Executive Summary
-  appendSheet(wb, lang === 'tr' ? 'Yönetici Özeti' : 'Executive Summary', [
+  appendSheet(XLSX, wb, lang === 'tr' ? 'Yönetici Özeti' : 'Executive Summary', [
     {
       Alan: lang === 'tr' ? 'Şirket' : 'Company',
       Değer: snapshot.companyProfile.legalName,
@@ -90,6 +93,7 @@ export function exportFullOperationsWorkbook(
 
   // 2. Shipments
   appendSheet(
+    XLSX,
     wb,
     lang === 'tr' ? 'Seferler' : 'Shipments',
     snapshot.shipments.map((s) => ({
@@ -111,6 +115,7 @@ export function exportFullOperationsWorkbook(
 
   // 3. Fleet & Trio Telemetry
   appendSheet(
+    XLSX,
     wb,
     lang === 'tr' ? 'Filo ve Trio Takip' : 'Fleet & Trio GPS',
     snapshot.vehicles.map((v) => ({
@@ -135,6 +140,7 @@ export function exportFullOperationsWorkbook(
 
   // 4. Payments
   appendSheet(
+    XLSX,
     wb,
     lang === 'tr' ? 'Ödemeler' : 'Payments',
     snapshot.payments.map((p) => ({
@@ -150,6 +156,7 @@ export function exportFullOperationsWorkbook(
 
   // 5. Personnel
   appendSheet(
+    XLSX,
     wb,
     lang === 'tr' ? 'Personel' : 'Personnel',
     snapshot.personnel.map((p) => ({
@@ -166,6 +173,7 @@ export function exportFullOperationsWorkbook(
 
   // 6. Compliance
   appendSheet(
+    XLSX,
     wb,
     lang === 'tr' ? 'Sigorta ve Muayene' : 'Insurance & Inspection',
     snapshot.compliance.map((c) => ({
@@ -183,6 +191,7 @@ export function exportFullOperationsWorkbook(
 
   // 7. Tax & SGK
   appendSheet(
+    XLSX,
     wb,
     lang === 'tr' ? 'SSK ve Maliye' : 'SGK & Tax',
     snapshot.taxSgk.map((t) => ({
@@ -198,6 +207,7 @@ export function exportFullOperationsWorkbook(
 
   // 8. DAF Spare Parts
   appendSheet(
+    XLSX,
     wb,
     lang === 'tr' ? 'DAF Yedek Parça' : 'DAF Spare Parts',
     snapshot.parts.map((sp) => ({
@@ -216,6 +226,7 @@ export function exportFullOperationsWorkbook(
 }
 
 export async function parseExcelFile(file: File): Promise<Record<string, unknown>[]> {
+  const XLSX = await import('xlsx');
   const buffer = await file.arrayBuffer();
   const wb = XLSX.read(buffer, { type: 'array' });
   const firstSheet = wb.SheetNames[0];

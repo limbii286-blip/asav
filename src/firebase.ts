@@ -1,6 +1,5 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
-import { initializeFirestore } from 'firebase/firestore';
 
 const firebaseConfig = {
   projectId: 'asav-operasyon-54',
@@ -11,11 +10,7 @@ const firebaseConfig = {
   messagingSenderId: '953462388260',
 };
 
-const app = initializeApp(firebaseConfig);
-
-export const auth = getAuth(app);
-export const db = initializeFirestore(app, {
-  experimentalAutoDetectLongPolling: true,
-});
+export const firebaseApp = initializeApp(firebaseConfig);
+export const auth = getAuth(firebaseApp);
 export const ADMIN_EMAIL = 'admin@asav-operasyon.internal';
 export const ADMIN_UID = 'NVA8YY6drJhcOi5aO7QoRYkMKIn1';
