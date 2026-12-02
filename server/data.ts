@@ -26,10 +26,10 @@ let companyProfile: CompanyProfile = {
   hubAddress: 'Erenler D-100 Yan Yol, Sakarya',
   transportLicense: 'C2 Uluslararası · K1 Yurt İçi',
   managerName: 'Selinay Bak',
-  managerRoleTr: 'Genel Müdür',
-  managerRoleEn: 'General Manager',
+  managerRoleTr: 'Yetkili',
+  managerRoleEn: 'Authorized',
   accessRoles: [
-    { role: 'Genel Müdür', access: 'Tüm Modüller (Tam Yetki)' },
+    { role: 'Yetkili', access: 'Tüm Modüller (Tam Yetki)' },
     { role: 'Sevkiyat Planlama (ÜDY-3)', access: 'Nakliye, Personel, Sigorta-Muayene' },
     { role: 'Mali Müşavir / Muhasebe', access: 'Ödemeler, SSK-Maliye' },
     { role: 'DAF Atölye Şefi', access: 'DAF Parça, Araç Bakım Durumu' },
