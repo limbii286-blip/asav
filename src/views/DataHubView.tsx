@@ -127,6 +127,7 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [cfgForm, setCfgForm] = useState<AiConfig>(aiConfig);
+  const [discoveredModels, setDiscoveredModels] = useState<string[]>([]);
   const [testingApi, setTestingApi] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
 
@@ -318,7 +319,7 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
                 }`}
               >
                 {aiConfig.enabled && aiConfig.geminiApiKey
-                  ? `Gemini AI Aktif (${aiConfig.model || 'gemini-2.5-flash'})`
+                  ? `Gemini AI Aktif (${aiConfig.model || 'gemini-3.5-flash-lite'})`
                   : lang === 'tr'
                   ? 'Yerel Akıllı Motor Aktif'
                   : 'Local Smart Engine Active'}
@@ -346,7 +347,11 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
           <button
             type="button"
             onClick={() => {
-              setCfgForm(aiConfig);
+              const normalizedModel =
+                !aiConfig.model || aiConfig.model === 'gemini-2.5-flash'
+                  ? 'gemini-3.5-flash-lite'
+                  : aiConfig.model;
+              setCfgForm({ ...aiConfig, model: normalizedModel });
               setTestResult(null);
               setSettingsOpen(true);
             }}
@@ -894,13 +899,25 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
           <div>
             <label className="block font-bold text-slate-700 mb-1">Model</label>
             <select
-              value={cfgForm.model || 'gemini-2.5-flash'}
+              value={cfgForm.model || 'gemini-3.5-flash-lite'}
               onChange={(e) => setCfgForm({ ...cfgForm, model: e.target.value })}
               className="w-full border border-slate-300 rounded-lg px-3 py-2 font-semibold bg-white"
             >
-              <option value="gemini-2.5-flash">gemini-2.5-flash (Önerilen · Hızlı & Ücretsiz Kota)</option>
-              <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (Ultra Hızlı)</option>
-              <option value="gemini-2.5-pro">gemini-2.5-pro (En Güçlü Analiz)</option>
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Önerilen · Hızlı & Güncel)</option>
+              <option value="gemini-3.5-flash">gemini-3.5-flash (Dengeli & Güçlü)</option>
+              <option value="gemini-3.5-pro">gemini-3.5-pro (En Yüksek Analiz)</option>
+              {discoveredModels
+                .filter(
+                  (m) =>
+                    m !== 'gemini-3.5-flash-lite' &&
+                    m !== 'gemini-3.5-flash' &&
+                    m !== 'gemini-3.5-pro'
+                )
+                .map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
             </select>
           </div>
 
@@ -934,6 +951,12 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
               onClick={async () => {
                 setTestingApi(true);
                 const res = await testGeminiConnection(cfgForm.geminiApiKey, cfgForm.model);
+                if (res.availableModels && res.availableModels.length > 0) {
+                  setDiscoveredModels(res.availableModels);
+                }
+                if (res.resolvedModel) {
+                  setCfgForm((prev) => ({ ...prev, model: res.resolvedModel! }));
+                }
                 setTestResult({
                   ok: res.ok,
                   msg: lang === 'tr' ? res.messageTr : res.messageEn,

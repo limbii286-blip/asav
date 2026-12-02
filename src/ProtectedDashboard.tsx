@@ -64,7 +64,7 @@ const DEFAULT_TRIO_CONFIG: TrioConfig = {
 const DEFAULT_AI_CONFIG: AiConfig = {
   enabled: false,
   geminiApiKey: '',
-  model: 'gemini-2.5-flash',
+  model: 'gemini-3.5-flash-lite',
 };
 
 export function ProtectedDashboard() {
@@ -138,9 +138,19 @@ export function ProtectedDashboard() {
   // Fast initial fetch + real-time Firestore listener (non-destructive error handling)
   useEffect(() => {
     const applySnapshot = (raw: DashboardSnapshot) => {
+      const normalizedAiConfig: AiConfig | undefined = raw.aiConfig
+        ? {
+            ...raw.aiConfig,
+            model:
+              raw.aiConfig.model === 'gemini-2.5-flash' && !raw.aiConfig.enabled
+                ? 'gemini-3.5-flash-lite'
+                : raw.aiConfig.model || 'gemini-3.5-flash-lite',
+          }
+        : undefined;
       const normalized: DashboardSnapshot = {
         ...raw,
         trioConfig: raw.trioConfig || DEFAULT_TRIO_CONFIG,
+        aiConfig: normalizedAiConfig,
         vehicles: raw.vehicles.map(enrichVehicleTelemetry),
       };
       snapshotRef.current = normalized;

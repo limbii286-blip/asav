@@ -723,10 +723,81 @@ function applyRulesToItems(
   });
 }
 
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+
+function normalizeGeminiModelName(model?: string): string {
+  const m = (model || '').trim();
+  if (!m || m === 'gemini-2.5-flash' || m === 'gemini-2.5-flash-lite' || m === 'gemini-2.5-pro') {
+    return DEFAULT_GEMINI_MODEL;
+  }
+  return m;
+}
+
+export async function fetchAvailableGeminiModels(apiKey: string): Promise<string[]> {
+  const cleanKey = apiKey.trim();
+  if (!cleanKey) return [];
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(cleanKey)}`
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
+    };
+    const list = (data.models || [])
+      .filter(
+        (m) =>
+          typeof m.name === 'string' &&
+          m.name.includes('gemini') &&
+          Array.isArray(m.supportedGenerationMethods) &&
+          m.supportedGenerationMethods.includes('generateContent')
+      )
+      .map((m) => String(m.name).replace(/^models\//, ''));
+
+    return list.sort((a, b) => {
+      const score = (x: string) =>
+        (x.includes('3.5') ? 100 : x.includes('3.') ? 80 : 0) +
+        (x.includes('flash-lite') ? 30 : x.includes('flash') ? 20 : 10);
+      return score(b) - score(a);
+    });
+  } catch {
+    return [];
+  }
+}
+
+async function pingGeminiModel(
+  cleanKey: string,
+  modelName: string
+): Promise<{ ok: boolean; status: number; detail?: string }> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    modelName
+  )}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: 'Merhaba, sadece OK yaz.' }] }],
+    }),
+  });
+  if (res.ok) return { ok: true, status: res.status };
+  const errJson = await res.json().catch(() => ({}));
+  return {
+    ok: false,
+    status: res.status,
+    detail: errJson?.error?.message || `HTTP ${res.status}`,
+  };
+}
+
 export async function testGeminiConnection(
   apiKey: string,
   model: string
-): Promise<{ ok: boolean; messageTr: string; messageEn: string }> {
+): Promise<{
+  ok: boolean;
+  resolvedModel?: string;
+  availableModels?: string[];
+  messageTr: string;
+  messageEn: string;
+}> {
   const cleanKey = apiKey.trim();
   if (!cleanKey) {
     return {
@@ -735,32 +806,46 @@ export async function testGeminiConnection(
       messageEn: 'Please enter your Gemini API key first.',
     };
   }
-  const cleanModel = model.trim() || 'gemini-2.5-flash';
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    cleanModel
-  )}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+  const requestedModel = normalizeGeminiModelName(model);
 
   try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: 'Merhaba, sadece OK yaz.' }] }],
-      }),
-    });
-    if (!res.ok) {
-      const errJson = await res.json().catch(() => ({}));
-      const detail = errJson?.error?.message || `HTTP ${res.status}`;
+    const [pingRes, availableModels] = await Promise.all([
+      pingGeminiModel(cleanKey, requestedModel),
+      fetchAvailableGeminiModels(cleanKey),
+    ]);
+
+    if (pingRes.ok) {
       return {
-        ok: false,
-        messageTr: `Bağlantı başarısız (${cleanModel}): ${detail}`,
-        messageEn: `Connection failed (${cleanModel}): ${detail}`,
+        ok: true,
+        resolvedModel: requestedModel,
+        availableModels,
+        messageTr: `Bağlantı başarılı! ${requestedModel} modeli kullanıma hazır.`,
+        messageEn: `Connected! Model ${requestedModel} is ready.`,
       };
     }
+
+    if ((pingRes.status === 400 || pingRes.status === 404) && availableModels.length > 0) {
+      const candidate =
+        availableModels.find((m) => m.includes('flash')) || availableModels[0];
+      if (candidate && candidate !== requestedModel) {
+        const retryRes = await pingGeminiModel(cleanKey, candidate);
+        if (retryRes.ok) {
+          return {
+            ok: true,
+            resolvedModel: candidate,
+            availableModels,
+            messageTr: `Bağlantı başarılı! Otomatik olarak güncel ${candidate} modeli seçildi.`,
+            messageEn: `Connected! Automatically selected ${candidate}.`,
+          };
+        }
+      }
+    }
+
     return {
-      ok: true,
-      messageTr: `Bağlantı başarılı! ${cleanModel} modeli kullanıma hazır.`,
-      messageEn: `Connected! Model ${cleanModel} is ready.`,
+      ok: false,
+      availableModels,
+      messageTr: `Bağlantı başarısız (${requestedModel}): ${pingRes.detail || `HTTP ${pingRes.status}`}`,
+      messageEn: `Connection failed (${requestedModel}): ${pingRes.detail || `HTTP ${pingRes.status}`}`,
     };
   } catch {
     return {
@@ -791,10 +876,8 @@ async function analyzeWithGemini(params: {
   summaryTr: string;
 } | null> {
   const { message, rawTable, aiConfig, customCategories, categoryLabels } = params;
-  const model = aiConfig.model.trim() || 'gemini-2.5-flash';
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(aiConfig.geminiApiKey.trim())}`;
+  const cleanKey = aiConfig.geminiApiKey.trim();
+  let model = normalizeGeminiModelName(aiConfig.model);
 
   const navSummary = RENAMABLE_NAV_KEYS.map((n) => ({
     key: n.key,
@@ -833,27 +916,42 @@ Return STRICTLY JSON:
   "summaryTr": "Kısa ve net Türkçe açıklama"
 }`;
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            {
-              text: `${systemPrompt}\n\nKullanıcı talimatı: ${message}\nDosya sütunları: ${JSON.stringify(
-                rawTable?.columns || []
-              )}\nÖrnek satırlar (ilk 60): ${JSON.stringify((rawTable?.rows || []).slice(0, 60))}`,
-            },
-          ],
+  const callModel = async (targetModel: string) => {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      targetModel
+    )}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+    return fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: `${systemPrompt}\n\nKullanıcı talimatı: ${message}\nDosya sütunları: ${JSON.stringify(
+                  rawTable?.columns || []
+                )}\nÖrnek satırlar (ilk 60): ${JSON.stringify((rawTable?.rows || []).slice(0, 60))}`,
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          responseMimeType: 'application/json',
         },
-      ],
-      generationConfig: {
-        responseMimeType: 'application/json',
-      },
-    }),
-  });
+      }),
+    });
+  };
+
+  let res = await callModel(model);
+  if (!res.ok && (res.status === 400 || res.status === 404)) {
+    const avail = await fetchAvailableGeminiModels(cleanKey);
+    const fallback = avail.find((m) => m.includes('flash')) || avail[0];
+    if (fallback && fallback !== model) {
+      model = fallback;
+      res = await callModel(model);
+    }
+  }
   if (!res.ok) return null;
   const data = await res.json();
   const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
