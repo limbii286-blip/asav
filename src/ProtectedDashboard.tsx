@@ -1,0 +1,949 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
+import { signOut } from 'firebase/auth';
+import { auth, db } from './firebase';
+import {
+  CompanyProfile,
+  ComplianceItem,
+  DashboardSnapshot,
+  Language,
+  NavRoute,
+  PartRequestStatus,
+  PaymentItem,
+  Personnel,
+  Shipment,
+  ShipmentStatus,
+  SparePart,
+  TaxSgkItem,
+  Vehicle,
+} from './types';
+import { LanguageContext, translations } from './i18n/translations';
+import { Sidebar } from './components/layout/Sidebar';
+import { TopBar } from './components/layout/TopBar';
+import { DashboardView } from './views/DashboardView';
+import { TransportView } from './views/TransportView';
+import { PaymentsView } from './views/PaymentsView';
+import { PersonnelView } from './views/PersonnelView';
+import { InsuranceView } from './views/InsuranceView';
+import { TaxSgkView } from './views/TaxSgkView';
+import { PartsView } from './views/PartsView';
+import { SettingsView } from './views/SettingsView';
+import { SlideOver } from './components/common/SlideOver';
+import { Modal } from './components/common/Modal';
+import { StatusBadge } from './components/common/StatusBadge';
+import { CheckCircle2, Lock, Trash2 } from 'lucide-react';
+
+export function ProtectedDashboard() {
+  const [lang, setLang] = useState<Language>('tr');
+  const [activeRoute, setActiveRoute] = useState<NavRoute>('dashboard');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
+  const [fleetImageUrl, setFleetImageUrl] = useState<string | undefined>(undefined);
+  const [partsImageUrl, setPartsImageUrl] = useState<string | undefined>(undefined);
+  const [warningDaysDraft, setWarningDaysDraft] = useState(15);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('saved');
+
+  const [selectedShipment, setSelectedShipment] = useState<Shipment | null>(null);
+  const [newShipmentOpen, setNewShipmentOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const [newOrigin, setNewOrigin] = useState('Sakarya');
+  const [newDest, setNewDest] = useState('Bursa OSB');
+  const [newCargo, setNewCargo] = useState('Otomotiv Yedek Parça');
+  const [newWeight, setNewWeight] = useState(18.5);
+  const [newPlate, setNewPlate] = useState('54 ASV 041');
+
+  const shipmentSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const profileSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const snapshotRef = useRef<DashboardSnapshot | null>(null);
+
+  const t = translations[lang];
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.title = 'ASAV | Operasyon ve Filo Yönetim Paneli';
+  }, [lang]);
+
+  const notify = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3000);
+  };
+
+  // Real-time Firestore listener for portal_state/main + one-time asset fetch
+  useEffect(() => {
+    const unsub = onSnapshot(
+      doc(db, 'portal_state', 'main'),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data() as DashboardSnapshot;
+        snapshotRef.current = data;
+        setSnapshot(data);
+        setWarningDaysDraft(data.warningDaysThreshold);
+        if (data.vehicles[0]) {
+          setNewPlate((prev) => prev || data.vehicles[0].plate);
+        }
+      },
+      () => {
+        signOut(auth).catch(() => {});
+      }
+    );
+
+    getDoc(doc(db, 'portal_assets', 'images'))
+      .then((assetSnap) => {
+        if (assetSnap.exists()) {
+          const data = assetSnap.data() as {
+            fleetOpsUrl?: string;
+            partsWarehouseUrl?: string;
+          };
+          setFleetImageUrl(data.fleetOpsUrl);
+          setPartsImageUrl(data.partsWarehouseUrl);
+        }
+      })
+      .catch(() => {});
+
+    return () => unsub();
+  }, []);
+
+  const persistSnapshot = useCallback(async (next: DashboardSnapshot) => {
+    const stamped: DashboardSnapshot = {
+      ...next,
+      lastSavedAt: new Date().toISOString(),
+    };
+    snapshotRef.current = stamped;
+    setSnapshot(stamped);
+    setSaveState('saving');
+    try {
+      await setDoc(doc(db, 'portal_state', 'main'), stamped);
+      setSaveState('saved');
+    } catch {
+      setSaveState('idle');
+    }
+  }, []);
+
+  const handleLogout = async () => {
+    await signOut(auth);
+    window.history.replaceState(null, '', '/');
+  };
+
+  const complianceWarningCount = useMemo(() => {
+    if (!snapshot) return 0;
+    return snapshot.compliance.filter((c) => c.daysRemaining <= snapshot.warningDaysThreshold)
+      .length;
+  }, [snapshot]);
+
+  const taxPendingCount = useMemo(() => {
+    if (!snapshot) return 0;
+    return snapshot.taxSgk.filter((x) => x.status !== 'paid').length;
+  }, [snapshot]);
+
+  const lowStockCount = useMemo(() => {
+    if (!snapshot) return 0;
+    return snapshot.parts.filter((p) => p.stock <= p.minStock).length;
+  }, [snapshot]);
+
+  // --- Shipments CRUD ---
+  const handleCreateShipment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!snapshotRef.current) return;
+    const current = snapshotRef.current;
+    const matched = current.vehicles.find((v) => v.plate === newPlate) || current.vehicles[0];
+    const created: Shipment = {
+      id: `YK-2026-0${899 + current.shipments.length}`,
+      plate: matched ? matched.plate : newPlate,
+      tractorModel: matched ? matched.model : 'DAF XG 480 FT',
+      driverName: matched ? matched.driverName : 'Hasan Demir',
+      origin: newOrigin.slice(0, 80),
+      destination: newDest.slice(0, 80),
+      cargo: newCargo.slice(0, 120),
+      weightTons: Number(newWeight) || 18.5,
+      progressPct: 10,
+      eta: '03.12 · 09:30',
+      departureTime: '02.12 · 14:00',
+      status: 'loading',
+      distanceKm: 240,
+      freightAmountTry: 28500,
+      notes: 'Operasyon panelinden yeni planlandı.',
+    };
+    await persistSnapshot({ ...current, shipments: [created, ...current.shipments] });
+    setNewShipmentOpen(false);
+    notify(
+      lang === 'tr' ? `Yeni sefer ${created.id} kaydedildi.` : `New trip ${created.id} saved.`
+    );
+  };
+
+  const handleEditShipmentField = (patch: Partial<Shipment>) => {
+    if (!selectedShipment || !snapshotRef.current) return;
+    const next = { ...selectedShipment, ...patch };
+    setSelectedShipment(next);
+    setSaveState('saving');
+
+    if (shipmentSaveTimer.current) clearTimeout(shipmentSaveTimer.current);
+    shipmentSaveTimer.current = setTimeout(async () => {
+      if (!snapshotRef.current) return;
+      const updatedShipments = snapshotRef.current.shipments.map((s) =>
+        s.id === next.id ? { ...s, ...patch, id: s.id } : s
+      );
+      await persistSnapshot({ ...snapshotRef.current, shipments: updatedShipments });
+    }, 450);
+  };
+
+  const handleUpdateShipmentStatus = async (id: string, status: ShipmentStatus) => {
+    if (!snapshotRef.current) return;
+    let updatedItem: Shipment | null = null;
+    const updatedShipments = snapshotRef.current.shipments.map((s) => {
+      if (s.id !== id) return s;
+      updatedItem = {
+        ...s,
+        status,
+        progressPct: status === 'delivered' ? 100 : s.progressPct,
+      };
+      return updatedItem;
+    });
+    if (updatedItem) setSelectedShipment(updatedItem);
+    await persistSnapshot({ ...snapshotRef.current, shipments: updatedShipments });
+    notify(lang === 'tr' ? 'Sefer durumu kaydedildi.' : 'Shipment status saved.');
+  };
+
+  const handleDeleteShipment = async (id: string) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      shipments: snapshotRef.current.shipments.filter((s) => s.id !== id),
+    });
+    setSelectedShipment(null);
+    notify(lang === 'tr' ? 'Sefer kaydı silindi.' : 'Shipment deleted.');
+  };
+
+  // --- Vehicles CRUD ---
+  const handleCreateVehicle = async (payload: Omit<Vehicle, 'id'>) => {
+    if (!snapshotRef.current) return;
+    const created: Vehicle = { ...payload, id: `V-${Date.now()}` };
+    await persistSnapshot({
+      ...snapshotRef.current,
+      vehicles: [created, ...snapshotRef.current.vehicles],
+    });
+    notify(lang === 'tr' ? 'Yeni araç kaydedildi.' : 'Vehicle saved.');
+  };
+
+  const handleUpdateVehicle = async (id: string, patch: Partial<Vehicle>) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      vehicles: snapshotRef.current.vehicles.map((v) =>
+        v.id === id ? { ...v, ...patch, id: v.id } : v
+      ),
+    });
+    notify(lang === 'tr' ? 'Araç bilgileri güncellendi.' : 'Vehicle updated.');
+  };
+
+  const handleDeleteVehicle = async (id: string) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      vehicles: snapshotRef.current.vehicles.filter((v) => v.id !== id),
+    });
+    notify(lang === 'tr' ? 'Araç kaydı silindi.' : 'Vehicle deleted.');
+  };
+
+  // --- Payments CRUD ---
+  const handleMarkPaymentPaid = async (id: string) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      payments: snapshotRef.current.payments.map((p) =>
+        p.id === id ? { ...p, status: 'paid' } : p
+      ),
+    });
+    notify(lang === 'tr' ? 'Ödeme kaydı güncellendi.' : 'Invoice marked as paid.');
+  };
+
+  const handleCreatePayment = async (payload: Omit<PaymentItem, 'id'>) => {
+    if (!snapshotRef.current) return;
+    const created: PaymentItem = { ...payload, id: `PAY-${Date.now()}` };
+    await persistSnapshot({
+      ...snapshotRef.current,
+      payments: [created, ...snapshotRef.current.payments],
+    });
+    notify(lang === 'tr' ? 'Yeni finans kaydı eklendi.' : 'Payment record added.');
+  };
+
+  const handleUpdatePayment = async (id: string, patch: Partial<PaymentItem>) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      payments: snapshotRef.current.payments.map((p) =>
+        p.id === id ? { ...p, ...patch, id: p.id } : p
+      ),
+    });
+    notify(lang === 'tr' ? 'Finans kaydı güncellendi.' : 'Payment record updated.');
+  };
+
+  const handleDeletePayment = async (id: string) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      payments: snapshotRef.current.payments.filter((p) => p.id !== id),
+    });
+    notify(lang === 'tr' ? 'Finans kaydı silindi.' : 'Payment record deleted.');
+  };
+
+  // --- Personnel CRUD ---
+  const handleCreatePersonnel = async (payload: Omit<Personnel, 'id'>) => {
+    if (!snapshotRef.current) return;
+    const created: Personnel = { ...payload, id: `P-${Date.now()}` };
+    await persistSnapshot({
+      ...snapshotRef.current,
+      personnel: [created, ...snapshotRef.current.personnel],
+    });
+    notify(lang === 'tr' ? 'Personel kaydedildi.' : 'Personnel added.');
+  };
+
+  const handleUpdatePersonnel = async (id: string, patch: Partial<Personnel>) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      personnel: snapshotRef.current.personnel.map((p) =>
+        p.id === id ? { ...p, ...patch, id: p.id } : p
+      ),
+    });
+    notify(lang === 'tr' ? 'Personel bilgileri güncellendi.' : 'Personnel updated.');
+  };
+
+  const handleDeletePersonnel = async (id: string) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      personnel: snapshotRef.current.personnel.filter((p) => p.id !== id),
+    });
+    notify(lang === 'tr' ? 'Personel kaydı silindi.' : 'Personnel deleted.');
+  };
+
+  // --- Compliance CRUD ---
+  const handleToggleRenewal = async (id: string) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      compliance: snapshotRef.current.compliance.map((c) =>
+        c.id === id ? { ...c, renewalScheduled: !c.renewalScheduled } : c
+      ),
+    });
+    notify(lang === 'tr' ? 'Yenileme planı güncellendi.' : 'Renewal schedule updated.');
+  };
+
+  const handleCreateCompliance = async (payload: Omit<ComplianceItem, 'id'>) => {
+    if (!snapshotRef.current) return;
+    const created: ComplianceItem = { ...payload, id: `CMP-${Date.now()}` };
+    await persistSnapshot({
+      ...snapshotRef.current,
+      compliance: [created, ...snapshotRef.current.compliance],
+    });
+    notify(lang === 'tr' ? 'Evrak / poliçe eklendi.' : 'Compliance record added.');
+  };
+
+  const handleUpdateCompliance = async (id: string, patch: Partial<ComplianceItem>) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      compliance: snapshotRef.current.compliance.map((c) =>
+        c.id === id ? { ...c, ...patch, id: c.id } : c
+      ),
+    });
+    notify(lang === 'tr' ? 'Evrak / poliçe güncellendi.' : 'Compliance record updated.');
+  };
+
+  const handleDeleteCompliance = async (id: string) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      compliance: snapshotRef.current.compliance.filter((c) => c.id !== id),
+    });
+    notify(lang === 'tr' ? 'Evrak / poliçe silindi.' : 'Compliance record deleted.');
+  };
+
+  // --- Tax / SGK CRUD ---
+  const handleCycleTaxStatus = async (id: string) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      taxSgk: snapshotRef.current.taxSgk.map((item) => {
+        if (item.id !== id) return item;
+        const next =
+          item.status === 'preparing'
+            ? 'approved'
+            : item.status === 'approved'
+            ? 'paid'
+            : item.status;
+        return { ...item, status: next };
+      }),
+    });
+    notify(lang === 'tr' ? 'Beyanname durumu ilerletildi.' : 'Tax filing stage advanced.');
+  };
+
+  const handleCreateTaxSgk = async (payload: Omit<TaxSgkItem, 'id'>) => {
+    if (!snapshotRef.current) return;
+    const created: TaxSgkItem = { ...payload, id: `TAX-${Date.now()}` };
+    await persistSnapshot({
+      ...snapshotRef.current,
+      taxSgk: [created, ...snapshotRef.current.taxSgk],
+    });
+    notify(lang === 'tr' ? 'Beyanname eklendi.' : 'Tax record added.');
+  };
+
+  const handleUpdateTaxSgk = async (id: string, patch: Partial<TaxSgkItem>) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      taxSgk: snapshotRef.current.taxSgk.map((item) =>
+        item.id === id ? { ...item, ...patch, id: item.id } : item
+      ),
+    });
+    notify(lang === 'tr' ? 'Beyanname güncellendi.' : 'Tax record updated.');
+  };
+
+  const handleDeleteTaxSgk = async (id: string) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      taxSgk: snapshotRef.current.taxSgk.filter((item) => item.id !== id),
+    });
+    notify(lang === 'tr' ? 'Beyanname silindi.' : 'Tax record deleted.');
+  };
+
+  // --- Parts & Requests CRUD ---
+  const handleAdjustStock = async (id: string, delta: number) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      parts: snapshotRef.current.parts.map((p) =>
+        p.id === id ? { ...p, stock: Math.max(0, p.stock + delta) } : p
+      ),
+    });
+  };
+
+  const handleCreatePart = async (payload: Omit<SparePart, 'id'>) => {
+    if (!snapshotRef.current) return;
+    const created: SparePart = { ...payload, id: `SP-${Date.now()}` };
+    await persistSnapshot({
+      ...snapshotRef.current,
+      parts: [created, ...snapshotRef.current.parts],
+    });
+    notify(lang === 'tr' ? 'DAF parça stoka eklendi.' : 'Spare part added.');
+  };
+
+  const handleUpdatePart = async (id: string, patch: Partial<SparePart>) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      parts: snapshotRef.current.parts.map((p) =>
+        p.id === id ? { ...p, ...patch, id: p.id } : p
+      ),
+    });
+    notify(lang === 'tr' ? 'Parça bilgisi güncellendi.' : 'Spare part updated.');
+  };
+
+  const handleDeletePart = async (id: string) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      parts: snapshotRef.current.parts.filter((p) => p.id !== id),
+    });
+    notify(lang === 'tr' ? 'Parça kaydı silindi.' : 'Spare part deleted.');
+  };
+
+  const handleIssuePart = async (sku: string, plate: string, qty: number, mechanic: string) => {
+    if (!snapshotRef.current) return;
+    const current = snapshotRef.current;
+    const target = current.parts.find((p) => p.sku === sku);
+    if (!target) return;
+    const safeQty = Math.max(1, Math.min(50, Number(qty) || 1));
+    const createdRequest = {
+      id: `PR-${Date.now()}`,
+      ticketNo: `AT-2026-${312 + current.partRequests.length}`,
+      plate,
+      partSku: sku,
+      partNameTr: target.nameTr,
+      partNameEn: target.nameEn,
+      qty: safeQty,
+      mechanic,
+      requestDate: '02.12.2026 · 13:05',
+      status: 'installing' as const,
+    };
+    await persistSnapshot({
+      ...current,
+      parts: current.parts.map((p) =>
+        p.sku === sku ? { ...p, stock: Math.max(0, p.stock - safeQty) } : p
+      ),
+      partRequests: [createdRequest, ...current.partRequests],
+    });
+    notify(
+      lang === 'tr'
+        ? `${plate} için ${safeQty} adet ${sku} çıkışı yapıldı.`
+        : `Issued ${safeQty}x ${sku} for ${plate}.`
+    );
+  };
+
+  const handleUpdatePartRequestStatus = async (id: string, status: PartRequestStatus) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      partRequests: snapshotRef.current.partRequests.map((r) =>
+        r.id === id ? { ...r, status } : r
+      ),
+    });
+    notify(lang === 'tr' ? 'İş emri durumu güncellendi.' : 'Ticket status updated.');
+  };
+
+  const handleDeletePartRequest = async (id: string) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      partRequests: snapshotRef.current.partRequests.filter((r) => r.id !== id),
+    });
+    notify(lang === 'tr' ? 'İş emri silindi.' : 'Ticket deleted.');
+  };
+
+  // --- Settings & Profile (Auto-Save) ---
+  const handleSaveProfile = (patch: Partial<CompanyProfile>) => {
+    if (!snapshotRef.current) return;
+    const nextSnapshot: DashboardSnapshot = {
+      ...snapshotRef.current,
+      companyProfile: { ...snapshotRef.current.companyProfile, ...patch },
+    };
+    snapshotRef.current = nextSnapshot;
+    setSnapshot(nextSnapshot);
+    setSaveState('saving');
+    if (profileSaveTimer.current) clearTimeout(profileSaveTimer.current);
+    profileSaveTimer.current = setTimeout(async () => {
+      if (!snapshotRef.current) return;
+      await persistSnapshot(snapshotRef.current);
+    }, 400);
+  };
+
+  const handleSaveWarningDays = async (days: number) => {
+    if (!snapshotRef.current) return;
+    const safeDays = Math.max(7, Math.min(45, Number(days) || 15));
+    setWarningDaysDraft(safeDays);
+    await persistSnapshot({
+      ...snapshotRef.current,
+      warningDaysThreshold: safeDays,
+    });
+  };
+
+  if (!snapshot) {
+    return (
+      <div className="min-h-screen bg-[#071633] flex flex-col items-center justify-center text-white p-4">
+        <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center mb-3 animate-pulse">
+          <Lock className="w-5 h-5 text-slate-200" />
+        </div>
+        <p className="text-xs font-medium text-slate-300">{t.loadingPortal}</p>
+      </div>
+    );
+  }
+
+  const managerRole =
+    lang === 'tr' ? snapshot.companyProfile.managerRoleTr : snapshot.companyProfile.managerRoleEn;
+
+  return (
+    <LanguageContext.Provider value={{ lang, setLang, t }}>
+      <div className="min-h-screen flex bg-[#F1F5F9] text-slate-900">
+        <Sidebar
+          activeRoute={activeRoute}
+          onNavigate={setActiveRoute}
+          complianceWarningCount={complianceWarningCount}
+          taxPendingCount={taxPendingCount}
+          lowStockCount={lowStockCount}
+          mobileOpen={mobileMenuOpen}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+          onLogout={handleLogout}
+        />
+
+        <div className="flex-1 flex flex-col min-w-0">
+          <TopBar
+            activeRoute={activeRoute}
+            onNavigate={setActiveRoute}
+            onOpenMobileMenu={() => setMobileMenuOpen(true)}
+            alerts={snapshot.alerts}
+            shipments={snapshot.shipments}
+            vehicles={snapshot.vehicles}
+            parts={snapshot.parts}
+            managerName={snapshot.companyProfile.managerName}
+            managerRole={managerRole}
+            saveState={saveState}
+            lastSavedAt={snapshot.lastSavedAt}
+            onLogout={handleLogout}
+          />
+
+          <main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">
+            {activeRoute === 'dashboard' && (
+              <DashboardView
+                shipments={snapshot.shipments}
+                vehicles={snapshot.vehicles}
+                parts={snapshot.parts}
+                partRequests={snapshot.partRequests}
+                payments={snapshot.payments}
+                compliance={snapshot.compliance}
+                alerts={snapshot.alerts}
+                monthlyPerf={snapshot.monthlyPerformance}
+                schedule={snapshot.schedule}
+                fleetImageUrl={fleetImageUrl}
+                partsImageUrl={partsImageUrl}
+                onNavigate={setActiveRoute}
+                onSelectShipment={setSelectedShipment}
+                onOpenNewShipment={() => setNewShipmentOpen(true)}
+              />
+            )}
+
+            {(activeRoute === 'transport-shipments' ||
+              activeRoute === 'transport-fleet' ||
+              activeRoute === 'transport-routes') && (
+              <TransportView
+                activeSubRoute={activeRoute}
+                onNavigate={setActiveRoute}
+                shipments={snapshot.shipments}
+                vehicles={snapshot.vehicles}
+                corridors={snapshot.corridors}
+                onSelectShipment={setSelectedShipment}
+                onOpenNewShipment={() => setNewShipmentOpen(true)}
+                onCreateVehicle={handleCreateVehicle}
+                onUpdateVehicle={handleUpdateVehicle}
+                onDeleteVehicle={handleDeleteVehicle}
+              />
+            )}
+
+            {activeRoute === 'payments' && (
+              <PaymentsView
+                payments={snapshot.payments}
+                monthlyPerf={snapshot.monthlyPerformance}
+                onMarkPaid={handleMarkPaymentPaid}
+                onCreatePayment={handleCreatePayment}
+                onUpdatePayment={handleUpdatePayment}
+                onDeletePayment={handleDeletePayment}
+              />
+            )}
+
+            {activeRoute === 'personnel' && (
+              <PersonnelView
+                personnel={snapshot.personnel}
+                onCreatePersonnel={handleCreatePersonnel}
+                onUpdatePersonnel={handleUpdatePersonnel}
+                onDeletePersonnel={handleDeletePersonnel}
+              />
+            )}
+
+            {activeRoute === 'insurance' && (
+              <InsuranceView
+                items={snapshot.compliance}
+                warningDaysThreshold={snapshot.warningDaysThreshold}
+                onToggleRenewal={handleToggleRenewal}
+                onCreateCompliance={handleCreateCompliance}
+                onUpdateCompliance={handleUpdateCompliance}
+                onDeleteCompliance={handleDeleteCompliance}
+              />
+            )}
+
+            {activeRoute === 'tax-sgk' && (
+              <TaxSgkView
+                items={snapshot.taxSgk}
+                onCycleStatus={handleCycleTaxStatus}
+                onCreateTaxSgk={handleCreateTaxSgk}
+                onUpdateTaxSgk={handleUpdateTaxSgk}
+                onDeleteTaxSgk={handleDeleteTaxSgk}
+              />
+            )}
+
+            {(activeRoute === 'parts-filters' ||
+              activeRoute === 'parts-mechanical' ||
+              activeRoute === 'parts-requests') && (
+              <PartsView
+                activeSubRoute={activeRoute}
+                onNavigate={setActiveRoute}
+                parts={snapshot.parts}
+                requests={snapshot.partRequests}
+                vehicles={snapshot.vehicles}
+                onAdjustStock={handleAdjustStock}
+                onIssuePart={handleIssuePart}
+                onCreatePart={handleCreatePart}
+                onUpdatePart={handleUpdatePart}
+                onDeletePart={handleDeletePart}
+                onUpdatePartRequestStatus={handleUpdatePartRequestStatus}
+                onDeletePartRequest={handleDeletePartRequest}
+              />
+            )}
+
+            {activeRoute === 'settings' && (
+              <SettingsView
+                snapshot={snapshot}
+                warningDaysThreshold={warningDaysDraft}
+                onChangeWarningDays={setWarningDaysDraft}
+                onSaveWarningDays={handleSaveWarningDays}
+                onSaveProfile={handleSaveProfile}
+              />
+            )}
+          </main>
+        </div>
+
+        {/* Editable Shipment Detail SlideOver (Auto-Saves) */}
+        <SlideOver
+          open={Boolean(selectedShipment)}
+          onClose={() => setSelectedShipment(null)}
+          title={selectedShipment ? `${selectedShipment.id} · ${selectedShipment.plate}` : ''}
+          subtitle={
+            selectedShipment ? `${selectedShipment.origin} → ${selectedShipment.destination}` : ''
+          }
+        >
+          {selectedShipment && (
+            <div className="space-y-4 text-xs">
+              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <span className="font-semibold text-slate-600">{t.tables.status}</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-slate-400">
+                    {saveState === 'saving' ? t.saving : t.autoSaved}
+                  </span>
+                  <StatusBadge status={selectedShipment.status} />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-500 font-semibold mb-1">Plaka</label>
+                  <input
+                    type="text"
+                    value={selectedShipment.plate}
+                    onChange={(e) => handleEditShipmentField({ plate: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 font-bold text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-500 font-semibold mb-1">
+                    {t.categories.driver}
+                  </label>
+                  <input
+                    type="text"
+                    value={selectedShipment.driverName}
+                    onChange={(e) => handleEditShipmentField({ driverName: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 font-semibold text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-500 font-semibold mb-1">
+                    {lang === 'tr' ? 'Çıkış' : 'Origin'}
+                  </label>
+                  <input
+                    type="text"
+                    value={selectedShipment.origin}
+                    onChange={(e) => handleEditShipmentField({ origin: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-500 font-semibold mb-1">
+                    {lang === 'tr' ? 'Varış' : 'Destination'}
+                  </label>
+                  <input
+                    type="text"
+                    value={selectedShipment.destination}
+                    onChange={(e) => handleEditShipmentField({ destination: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-500 font-semibold mb-1">{t.tables.cargo}</label>
+                  <input
+                    type="text"
+                    value={selectedShipment.cargo}
+                    onChange={(e) => handleEditShipmentField({ cargo: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-500 font-semibold mb-1">
+                    {t.tables.amount} (₺)
+                  </label>
+                  <input
+                    type="number"
+                    value={selectedShipment.freightAmountTry}
+                    onChange={(e) =>
+                      handleEditShipmentField({ freightAmountTry: Number(e.target.value) })
+                    }
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 font-bold text-emerald-700"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-500 font-semibold mb-1">
+                    {t.tables.progress} (%)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={selectedShipment.progressPct}
+                    onChange={(e) =>
+                      handleEditShipmentField({ progressPct: Number(e.target.value) })
+                    }
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-500 font-semibold mb-1">{t.tables.eta}</label>
+                  <input
+                    type="text"
+                    value={selectedShipment.eta}
+                    onChange={(e) => handleEditShipmentField({ eta: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-500 font-semibold mb-1">
+                  {lang === 'tr' ? 'Operasyon Notu' : 'Dispatch Notes'}
+                </label>
+                <textarea
+                  rows={3}
+                  value={selectedShipment.notes}
+                  onChange={(e) => handleEditShipmentField({ notes: e.target.value })}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 leading-relaxed"
+                />
+              </div>
+
+              <div>
+                <div className="font-bold text-slate-800 mb-2">{t.actions.updateStatus}</div>
+                <div className="flex flex-wrap gap-2">
+                  {(['loading', 'in_transit', 'customs', 'delayed', 'delivered'] as const).map(
+                    (st) => (
+                      <button
+                        key={st}
+                        onClick={() => handleUpdateShipmentStatus(selectedShipment.id, st)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                          selectedShipment.status === st
+                            ? 'bg-[#0B2147] text-white border-[#0B2147]'
+                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        {t.status[st]}
+                      </button>
+                    )
+                  )}
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-200 flex justify-end">
+                <button
+                  onClick={() => handleDeleteShipment(selectedShipment.id)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 font-bold"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {t.delete}
+                </button>
+              </div>
+            </div>
+          )}
+        </SlideOver>
+
+        {/* New Shipment Modal */}
+        <Modal
+          open={newShipmentOpen}
+          onClose={() => setNewShipmentOpen(false)}
+          title={t.dashboard.newShipmentBtn}
+        >
+          <form onSubmit={handleCreateShipment} className="space-y-4 text-xs">
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">{t.tables.plate}</label>
+              <select
+                value={newPlate}
+                onChange={(e) => setNewPlate(e.target.value)}
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#0B2147]"
+              >
+                {snapshot.vehicles.map((v) => (
+                  <option key={v.id} value={v.plate}>
+                    {v.plate} · {v.model} ({v.driverName})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  {lang === 'tr' ? 'Çıkış Noktası' : 'Origin'}
+                </label>
+                <input
+                  type="text"
+                  value={newOrigin}
+                  onChange={(e) => setNewOrigin(e.target.value)}
+                  required
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#0B2147]"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  {lang === 'tr' ? 'Varış Noktası' : 'Destination'}
+                </label>
+                <input
+                  type="text"
+                  value={newDest}
+                  onChange={(e) => setNewDest(e.target.value)}
+                  required
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#0B2147]"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  {lang === 'tr' ? 'Yük Cinsi' : 'Cargo Type'}
+                </label>
+                <input
+                  type="text"
+                  value={newCargo}
+                  onChange={(e) => setNewCargo(e.target.value)}
+                  required
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#0B2147]"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  {lang === 'tr' ? 'Tonaj (t)' : 'Weight (tons)'}
+                </label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={1}
+                  max={28}
+                  value={newWeight}
+                  onChange={(e) => setNewWeight(Number(e.target.value))}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#0B2147]"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setNewShipmentOpen(false)}
+                className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50"
+              >
+                {t.actions.cancel}
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-lg bg-[#A81B33] hover:bg-[#8E1529] text-white font-bold"
+              >
+                {t.actions.save}
+              </button>
+            </div>
+          </form>
+        </Modal>
+
+        {/* Toast Notification */}
+        {toast && (
+          <div className="fixed bottom-5 right-5 z-50 bg-[#0B2147] text-white px-4 py-3 rounded-xl shadow-xl border border-white/15 flex items-center gap-2.5 text-xs font-semibold">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>{toast}</span>
+          </div>
+        )}
+      </div>
+    </LanguageContext.Provider>
+  );
+}
+
+export default ProtectedDashboard;

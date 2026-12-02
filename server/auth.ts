@@ -4,7 +4,7 @@ const DEFAULT_SALT = 'fedc43494556b67f24cc1c7666b4799d';
 const DEFAULT_HASH =
   'e0289b64412cc7db3dff69f71a5bc084b7281f0d9d0f46a127925486ddcb649740ff7f2a3a6757689d371897aefa1d57d968057440a988a0b30b263031cc946b';
 
-const SESSION_COOKIE_NAME = 'portal_session';
+const SESSION_COOKIE_NAME = '__session';
 const SESSION_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours
 const RATE_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
 const MAX_FAILURES = 15;

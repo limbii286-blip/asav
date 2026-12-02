@@ -7,10 +7,13 @@
     "build:login": "vite build --config vite.login.config.ts",
     "build:app": "vite build --config vite.app.config.ts",
     "build": "tsc --noEmit && bun run build:login && bun run build:app",
+    "build:spark": "tsc --noEmit && vite build --config vite.spark.config.ts",
+    "deploy": "bun run build:spark && npx -y firebase-tools@latest deploy --only hosting,firestore --project asav-operasyon-54 --non-interactive",
     "start": "bun run server/index.ts",
     "dev": "bun run build && bun run start"
   },
   "dependencies": {
+    "firebase": "^13.4.0",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

@@ -55,6 +55,8 @@ interface DashboardViewProps {
   alerts: OperationalAlert[];
   monthlyPerf: MonthlyPerfPoint[];
   schedule: DispatchScheduleItem[];
+  fleetImageUrl?: string;
+  partsImageUrl?: string;
   onNavigate: (route: NavRoute) => void;
   onSelectShipment: (shipment: Shipment) => void;
   onOpenNewShipment: () => void;
@@ -70,6 +72,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   alerts,
   monthlyPerf,
   schedule,
+  fleetImageUrl,
+  partsImageUrl,
   onNavigate,
   onSelectShipment,
   onOpenNewShipment,
@@ -152,11 +156,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
         {/* Nakliye Card */}
         <div className="relative rounded-2xl overflow-hidden bg-[#0B2147] text-white shadow-lg border border-slate-800/40 min-h-[228px] flex flex-col justify-between">
-          <img
-            src="/api/assets/fleet-ops.jpg"
-            alt="ASAV Fleet Operations"
-            className="absolute inset-0 w-full h-full object-cover object-right opacity-85"
-          />
+          {fleetImageUrl && (
+            <img
+              src={fleetImageUrl}
+              alt="ASAV Fleet Operations"
+              className="absolute inset-0 w-full h-full object-cover object-right opacity-85"
+            />
+          )}
           <div className="absolute inset-0 bg-gradient-to-r from-[#071633] via-[#0B2147]/92 to-[#0B2147]/25" />
 
           <div className="relative z-10 p-5 sm:p-6 flex flex-col h-full justify-between gap-4">
@@ -220,11 +226,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         {/* DAF Yedek Parça Card */}
         <div className="relative rounded-2xl overflow-hidden bg-[#131C2E] text-white shadow-lg border border-slate-800/40 min-h-[228px] flex flex-col justify-between">
-          <img
-            src="/api/assets/parts-warehouse.jpg"
-            alt="ASAV DAF Spare Parts and Filters"
-            className="absolute inset-0 w-full h-full object-cover object-right opacity-90"
-          />
+          {partsImageUrl && (
+            <img
+              src={partsImageUrl}
+              alt="ASAV DAF Spare Parts and Filters"
+              className="absolute inset-0 w-full h-full object-cover object-right opacity-90"
+            />
+          )}
           <div className="absolute inset-0 bg-gradient-to-r from-[#0B162C] via-[#122240]/92 to-[#122240]/30" />
 
           <div className="relative z-10 p-5 sm:p-6 flex flex-col h-full justify-between gap-4">

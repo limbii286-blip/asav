@@ -1,0 +1,71 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model & Security Architecture
+// ===============================================================
+//
+// Firebase Spark Architecture (Firebase Authentication + Cloud Firestore).
+// Direct client-side access is restricted exclusively to a single
+// authorized internal administrator account identified by its Firebase
+// Authentication UID: NVA8YY6drJhcOi5aO7QoRYkMKIn1.
+//
+// Collections & Documents:
+//
+// 1. Collection: portal_state
+//    Document ID: main (/portal_state/main)
+//    Purpose: Stores the portal operational state payload
+//             (companyProfile, warningDaysThreshold, shipments, vehicles,
+//              personnel, payments, compliance, taxSgk, parts, partRequests,
+//              lastSavedAt).
+//    Access: Read and write permitted ONLY for the authorized internal admin UID.
+//            All other document IDs in portal_state are denied.
+//
+// 2. Collection: portal_assets
+//    Document ID: images (/portal_assets/images)
+//    Purpose: Stores portal image asset references/data managed by the admin.
+//    Access: Read and write permitted ONLY for the authorized internal admin UID.
+//            All other document IDs in portal_assets are denied.
+//
+// All other collections, documents, and subcollections are explicitly denied.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated Firebase Auth user.
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user is the single authorized internal admin.
+    function isAuthorizedAdmin() {
+      return isAuthenticated() &&
+        request.auth.uid == 'NVA8YY6drJhcOi5aO7QoRYkMKIn1';
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Main portal state document: single-admin read/write only.
+    match /portal_state/main {
+      allow read, write: if isAuthorizedAdmin();
+    }
+
+    // Portal image assets document: single-admin read/write only.
+    match /portal_assets/images {
+      allow read, write: if isAuthorizedAdmin();
+    }
+
+    // Default-deny catch-all: block all unauthenticated requests and all
+    // access to any other collections, documents, or nested subcollections.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
