@@ -1006,7 +1006,12 @@ export function ProtectedDashboard() {
             shipments={snapshot.shipments}
             vehicles={snapshot.vehicles}
             parts={snapshot.parts}
+            payments={snapshot.payments}
+            personnel={snapshot.personnel}
+            compliance={snapshot.compliance}
+            taxSgk={snapshot.taxSgk}
             customCategories={snapshot.customCategories || []}
+            categoryLabels={snapshot.categoryLabels || {}}
             managerName={snapshot.companyProfile.managerName}
             managerRole={managerRole}
             saveState={saveState}

@@ -790,13 +790,133 @@ function stripJsonFences(raw: string): string {
     .trim();
 }
 
-function sanitizeStandardItems(items: unknown[]): Record<string, unknown>[] {
+function sanitizeStandardItems(
+  target: ImportEntityType,
+  items: unknown[]
+): Record<string, unknown>[] {
+  const now = Date.now();
+  const str = (val: unknown, fallback = ''): string =>
+    typeof val === 'string' && val.trim() ? val.trim() : typeof val === 'number' ? String(val) : fallback;
+  const num = (val: unknown, fallback = 0): number => {
+    const n = Number(val);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const oneOf = <T extends string>(val: unknown, allowed: readonly T[], fallback: T): T =>
+    typeof val === 'string' && (allowed as readonly string[]).includes(val) ? (val as T) : fallback;
+
   return items
     .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
-    .map((item, idx) => ({
-      ...item,
-      id: typeof item.id === 'string' && item.id.trim() ? item.id : `ai-${Date.now()}-${idx}`,
-    }));
+    .map((item, idx) => {
+      const id = str(item.id, `ai-${target}-${now}-${idx}`);
+      switch (target) {
+        case 'shipments':
+          return {
+            id,
+            plate: str(item.plate, '54 ASAV 001'),
+            tractorModel: str(item.tractorModel || item.model, 'DAF XF 480'),
+            driverName: str(item.driverName || item.driver, 'Belirtilmedi'),
+            origin: str(item.origin, 'Sakarya'),
+            destination: str(item.destination, 'İstanbul'),
+            cargo: str(item.cargo, 'Genel Yük'),
+            weightTons: num(item.weightTons, 20),
+            progressPct: Math.max(0, Math.min(100, num(item.progressPct, 0))),
+            eta: str(item.eta, 'Planlandı'),
+            departureTime: str(item.departureTime || item.departure, '08:00'),
+            status: oneOf(
+              item.status,
+              ['in_transit', 'loading', 'customs', 'delayed', 'delivered'] as const,
+              'in_transit'
+            ),
+            distanceKm: num(item.distanceKm, 0),
+            freightAmountTry: num(item.freightAmountTry || item.amount, 0),
+            notes: str(item.notes, ''),
+          };
+        case 'vehicles':
+          return {
+            id,
+            plate: str(item.plate, '54 ASAV 001'),
+            trailerPlate: str(item.trailerPlate || item.trailer, ''),
+            model: str(item.model || item.brand, 'DAF XF 480'),
+            year: num(item.year, new Date().getFullYear()),
+            status: oneOf(item.status, ['on_road', 'loading', 'maintenance', 'idle'] as const, 'idle'),
+            driverName: str(item.driverName || item.driver, ''),
+            odometerKm: num(item.odometerKm || item.km, 0),
+            nextServiceKm: num(item.nextServiceKm, 50000),
+            fuelAvgL100: num(item.fuelAvgL100, 31),
+            currentLocation: str(item.currentLocation, 'Sakarya Garaj'),
+            assignedRoute: str(item.assignedRoute, '—'),
+          };
+        case 'payments':
+          return {
+            id,
+            invoiceNo: str(item.invoiceNo, `FTR-${now}-${idx}`),
+            counterparty: str(item.counterparty || item.title, 'Cari Kayıt'),
+            category: oneOf(
+              item.category,
+              ['freight_income', 'fuel', 'parts_supply', 'maintenance', 'toll_hgs'] as const,
+              'fuel'
+            ),
+            direction: oneOf(item.direction, ['receivable', 'payable'] as const, 'payable'),
+            dueDate: str(item.dueDate || item.date, new Date().toISOString().slice(0, 10)),
+            amountTry: num(item.amountTry || item.amount, 0),
+            status: oneOf(item.status, ['paid', 'pending', 'overdue'] as const, 'pending'),
+          };
+        case 'personnel':
+          return {
+            id,
+            name: str(item.name, 'Personel'),
+            role: oneOf(item.role, ['driver', 'mechanic', 'operations'] as const, 'driver'),
+            phone: str(item.phone, ''),
+            assignedPlate: str(item.assignedPlate || item.plate, ''),
+            status: oneOf(item.status, ['on_trip', 'resting', 'available', 'on_leave'] as const, 'available'),
+            srcExpiry: str(item.srcExpiry || item.src, '2027-01-01'),
+            psikoteknikExpiry: str(item.psikoteknikExpiry, '2027-01-01'),
+            weeklyDriveHours: num(item.weeklyDriveHours, 0),
+            maxDriveHours: num(item.maxDriveHours, 45),
+            rating: num(item.rating, 5),
+          };
+        case 'compliance':
+          return {
+            id,
+            plate: str(item.plate, '54 ASAV 001'),
+            vehicleModel: str(item.vehicleModel || item.model, 'DAF XF'),
+            type: oneOf(item.type || item.docType, ['tuvturk', 'kasko', 'trafik', 'cmr', 'egzoz'] as const, 'kasko'),
+            provider: str(item.provider || item.issuer, 'Sigorta'),
+            policyNo: str(item.policyNo, `POL-${now}-${idx}`),
+            expiryDate: str(item.expiryDate, '2027-01-01'),
+            daysRemaining: num(item.daysRemaining || item.daysLeft, 30),
+            annualCostTry: num(item.annualCostTry || item.amount, 0),
+            renewalScheduled: Boolean(item.renewalScheduled),
+          };
+        case 'taxSgk':
+          return {
+            id,
+            code: str(item.code, `VER-${idx + 1}`),
+            titleTr: str(item.titleTr || item.title, 'Vergi / SGK Kaydı'),
+            titleEn: str(item.titleEn || item.titleTr || item.title, 'Tax / SGK Record'),
+            category: oneOf(item.category || item.type, ['sgk', 'kdv', 'muhtasar', 'mtv', 'gecici'] as const, 'sgk'),
+            period: str(item.period, new Date().toISOString().slice(0, 7)),
+            dueDate: str(item.dueDate, new Date().toISOString().slice(0, 10)),
+            daysRemaining: num(item.daysRemaining, 15),
+            amountTry: num(item.amountTry || item.amount, 0),
+            status: oneOf(item.status, ['paid', 'approved', 'preparing', 'overdue'] as const, 'preparing'),
+          };
+        case 'parts':
+          return {
+            id,
+            sku: str(item.sku || item.code, `DAF-${now}-${idx}`),
+            nameTr: str(item.nameTr || item.name, 'DAF Yedek Parça'),
+            nameEn: str(item.nameEn || item.nameTr || item.name, 'DAF Spare Part'),
+            category: oneOf(item.category, ['filter', 'brake', 'engine', 'drivetrain'] as const, 'filter'),
+            compatibleModels: str(item.compatibleModels, 'DAF XF / XG'),
+            stock: num(item.stock, 1),
+            minStock: num(item.minStock, 2),
+            unitPriceTry: num(item.unitPriceTry || item.unitPrice, 0),
+            binLocation: str(item.binLocation, 'A-01'),
+            lastRestocked: str(item.lastRestocked || item.lastUpdate, new Date().toISOString().slice(0, 10)),
+          };
+      }
+    });
 }
 
 async function analyzeWithGemini(params: {
@@ -841,14 +961,14 @@ Mevcut standart kategoriler (navKey): ${JSON.stringify(navSummary)}
 Mevcut kayıt sayıları: ${JSON.stringify(counts || {})}
 Mevcut özel kategoriler: ${JSON.stringify(customSummary)}
 
-Standart kategori nesne şemaları:
-- shipments: { id, code, plate, trailer, driver, origin, destination, cargo, departure, eta, status: "yolda"|"beklemede"|"teslim"|"sorun", distanceKm, progressPct }
-- vehicles: { id, plate, brand, model, year, type: "Çekici"|"Dorse"|"Kamyon", driver, status: "aktif"|"bakımda"|"boşta", km, fuelPct, lastService }
-- payments: { id, date, title, category: "Yakıt"|"Bakım"|"Köprü/Otoyol"|"Navlun"|"Diğer", plate, amount, status: "ödendi"|"bekleyen"|"gecikmiş" }
-- personnel: { id, name, role: "Şoför"|"Operasyon"|"Yönetim"|"Muhasebe", phone, license, src, status: "aktif"|"izinde", assignedPlate, salary }
-- compliance: { id, plate, docType: "Kasko"|"Trafik Sigortası"|"Muayene"|"K1 Belgesi"|"SRC", expiryDate, daysLeft, status: "geçerli"|"yaklaşıyor"|"süresi dolmuş", issuer }
-- taxSgk: { id, period, title, type: "KDV"|"SGK"|"MTV"|"Muhtasar"|"Kurumlar", dueDate, amount, status: "ödendi"|"bekleyen" }
-- parts: { id, code, name, category, stock, minStock, unitPrice, supplier, lastUpdate }
+Standart kategori nesne şemaları (ALAN ADLARINA VE ENUM DEĞERLERİNE BİREBİR UY):
+- shipments: { id, plate, tractorModel, driverName, origin, destination, cargo, weightTons, progressPct, eta, departureTime, status: "in_transit"|"loading"|"customs"|"delayed"|"delivered", distanceKm, freightAmountTry, notes }
+- vehicles: { id, plate, trailerPlate, model, year, status: "on_road"|"loading"|"maintenance"|"idle", driverName, odometerKm, nextServiceKm, fuelAvgL100, currentLocation, assignedRoute }
+- payments: { id, invoiceNo, counterparty, category: "freight_income"|"fuel"|"parts_supply"|"maintenance"|"toll_hgs", direction: "receivable"|"payable", dueDate, amountTry, status: "paid"|"pending"|"overdue" }
+- personnel: { id, name, role: "driver"|"mechanic"|"operations", phone, assignedPlate, status: "on_trip"|"resting"|"available"|"on_leave", srcExpiry, psikoteknikExpiry, weeklyDriveHours, maxDriveHours, rating }
+- compliance: { id, plate, vehicleModel, type: "tuvturk"|"kasko"|"trafik"|"cmr"|"egzoz", provider, policyNo, expiryDate, daysRemaining, annualCostTry, renewalScheduled: boolean }
+- taxSgk: { id, code, titleTr, titleEn, category: "sgk"|"kdv"|"muhtasar"|"mtv"|"gecici", period, dueDate, daysRemaining, amountTry, status: "paid"|"approved"|"preparing"|"overdue" }
+- parts: { id, sku, nameTr, nameEn, category: "filter"|"brake"|"engine"|"drivetrain", compatibleModels, stock, minStock, unitPriceTry, binLocation, lastRestocked }
 
 TEK bir action seç:
 0. "chat": Kullanıcı sohbet ediyorsa, selam veriyorsa, soru soruyorsa, sistem/kategoriler/durum hakkında bilgi istiyorsa veya eklenecek yapılandırılmış veri/kategori komutu yoksa. Cevabını summaryTr alanına doğal, samimi ve yardımcı Türkçe ile yaz.
@@ -913,7 +1033,8 @@ SADECE geçerli JSON döndür:
   const parsed = JSON.parse(stripJsonFences(text));
   if (!parsed?.action && !parsed?.summaryTr) return null;
   if (Array.isArray(parsed.items)) {
-    parsed.items = sanitizeStandardItems(parsed.items);
+    const resolvedTarget: ImportEntityType = parsed.target || 'shipments';
+    parsed.items = sanitizeStandardItems(resolvedTarget, parsed.items);
   }
   return {
     action: parsed.action || 'chat',

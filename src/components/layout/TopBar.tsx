@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bell,
   Calendar,
@@ -10,8 +11,31 @@ import {
   Info,
   LogOut,
   FileSpreadsheet,
+  X,
+  CornerDownLeft,
+  ArrowRight,
+  Layers,
+  Truck,
+  Wallet,
+  Users,
+  ShieldCheck,
+  Landmark,
+  Wrench,
+  Database,
 } from 'lucide-react';
-import { CustomCategory, NavRoute, OperationalAlert, Shipment, SparePart, Vehicle } from '../../types';
+import {
+  CategoryLabelOverrides,
+  ComplianceItem,
+  CustomCategory,
+  NavRoute,
+  OperationalAlert,
+  PaymentItem,
+  Personnel,
+  Shipment,
+  SparePart,
+  TaxSgkItem,
+  Vehicle,
+} from '../../types';
 import { useLanguage } from '../../i18n/translations';
 
 interface TopBarProps {
@@ -22,13 +46,27 @@ interface TopBarProps {
   shipments: Shipment[];
   vehicles: Vehicle[];
   parts: SparePart[];
+  payments?: PaymentItem[];
+  personnel?: Personnel[];
+  compliance?: ComplianceItem[];
+  taxSgk?: TaxSgkItem[];
   customCategories?: CustomCategory[];
+  categoryLabels?: CategoryLabelOverrides;
   managerName: string;
   managerRole: string;
   saveState: 'idle' | 'saving' | 'saved';
   lastSavedAt: string;
   onExportFullExcel: () => void;
   onLogout: () => void;
+}
+
+interface SearchResultItem {
+  id: string;
+  categoryLabel: string;
+  label: string;
+  sub: string;
+  route: NavRoute;
+  kind: 'module' | 'shipment' | 'vehicle' | 'payment' | 'personnel' | 'compliance' | 'tax' | 'part' | 'custom';
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -39,7 +77,12 @@ export const TopBar: React.FC<TopBarProps> = ({
   shipments,
   vehicles,
   parts,
+  payments = [],
+  personnel = [],
+  compliance = [],
+  taxSgk = [],
   customCategories = [],
+  categoryLabels = {},
   managerName,
   managerRole,
   saveState,
@@ -49,11 +92,14 @@ export const TopBar: React.FC<TopBarProps> = ({
 }) => {
   const { lang, setLang, t } = useLanguage();
   const [query, setQuery] = useState('');
-  const [searchFocused, setSearchFocused] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
   const [notifOpen, setNotifOpen] = useState(false);
   const [readAll, setReadAll] = useState(false);
   const notifRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Close notifications on outside click / Escape
   useEffect(() => {
     if (!notifOpen) return;
     const onPointerDown = (e: MouseEvent) => {
@@ -71,6 +117,32 @@ export const TopBar: React.FC<TopBarProps> = ({
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [notifOpen]);
+
+  // Global Cmd+K / Ctrl+K shortcut to toggle Global Search Modal
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, []);
+
+  // Auto-focus search input when modal opens & reset selection
+  useEffect(() => {
+    if (!searchOpen) return;
+    setActiveIndex(0);
+    const raf = requestAnimationFrame(() => {
+      searchInputRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [searchOpen]);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query]);
 
   const initials = useMemo(() => {
     const tokens = managerName.trim().split(/\s+/).filter(Boolean);
@@ -101,6 +173,9 @@ export const TopBar: React.FC<TopBarProps> = ({
     });
   }, [lang]);
 
+  const getLabel = (routeKey: string, fallback: string) =>
+    (categoryLabels && categoryLabels[routeKey]) || fallback;
+
   const routeTitle = useMemo(() => {
     if (activeRoute.startsWith('custom:')) {
       const id = activeRoute.slice('custom:'.length);
@@ -109,79 +184,395 @@ export const TopBar: React.FC<TopBarProps> = ({
     }
     const map: Record<string, string> = {
       dashboard: t.nav.dashboard,
-      'transport-shipments': `${t.nav.transport} / ${t.nav.transportShipments}`,
-      'transport-fleet': `${t.nav.transport} / ${t.nav.transportFleet}`,
-      'transport-routes': `${t.nav.transport} / ${t.nav.transportRoutes}`,
-      'transport-trio': `${t.nav.transport} / ${t.nav.transportTrio}`,
-      payments: t.nav.payments,
-      personnel: t.nav.personnel,
-      insurance: t.nav.insurance,
-      'tax-sgk': t.nav.taxSgk,
-      'parts-filters': `${t.nav.parts} / ${t.nav.partsFilters}`,
-      'parts-mechanical': `${t.nav.parts} / ${t.nav.partsMechanical}`,
-      'parts-requests': `${t.nav.parts} / ${t.nav.partsRequests}`,
+      'transport-shipments': `${t.nav.transport} / ${getLabel('transport-shipments', t.nav.transportShipments)}`,
+      'transport-fleet': `${t.nav.transport} / ${getLabel('transport-fleet', t.nav.transportFleet)}`,
+      'transport-routes': `${t.nav.transport} / ${getLabel('transport-routes', t.nav.transportRoutes)}`,
+      'transport-trio': `${t.nav.transport} / ${getLabel('transport-trio', t.nav.transportTrio)}`,
+      payments: getLabel('payments', t.nav.payments),
+      personnel: getLabel('personnel', t.nav.personnel),
+      insurance: getLabel('insurance', t.nav.insurance),
+      'tax-sgk': getLabel('tax-sgk', t.nav.taxSgk),
+      'parts-filters': `${t.nav.parts} / ${getLabel('parts-filters', t.nav.partsFilters)}`,
+      'parts-mechanical': `${t.nav.parts} / ${getLabel('parts-mechanical', t.nav.partsMechanical)}`,
+      'parts-requests': `${t.nav.parts} / ${getLabel('parts-requests', t.nav.partsRequests)}`,
       'data-hub': t.nav.dataHub,
       settings: t.nav.settings,
     };
     return map[activeRoute] || t.nav.dashboard;
-  }, [activeRoute, t, customCategories, lang]);
+  }, [activeRoute, t, customCategories, categoryLabels, lang]);
 
-  const searchResults = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return [];
-    const results: Array<{ label: string; sub: string; route: NavRoute }> = [];
+  const moduleEntries = useMemo<SearchResultItem[]>(() => {
+    const modCat = lang === 'tr' ? 'Modül' : 'Module';
+    const customCat = lang === 'tr' ? 'Özel Kategori' : 'Custom Category';
+    const base: SearchResultItem[] = [
+      {
+        id: 'mod-dashboard',
+        categoryLabel: modCat,
+        label: t.nav.dashboard,
+        sub: lang === 'tr' ? 'Yönetici Özeti, KPI ve Canlı Durum' : 'Executive Summary & Live KPIs',
+        route: 'dashboard',
+        kind: 'module',
+      },
+      {
+        id: 'mod-shipments',
+        categoryLabel: modCat,
+        label: getLabel('transport-shipments', t.nav.transportShipments),
+        sub: `${t.nav.transport} · ${shipments.length} ${lang === 'tr' ? 'kayıt' : 'records'}`,
+        route: 'transport-shipments',
+        kind: 'shipment',
+      },
+      {
+        id: 'mod-fleet',
+        categoryLabel: modCat,
+        label: getLabel('transport-fleet', t.nav.transportFleet),
+        sub: `${t.nav.transport} · ${vehicles.length} ${lang === 'tr' ? 'araç' : 'vehicles'}`,
+        route: 'transport-fleet',
+        kind: 'vehicle',
+      },
+      {
+        id: 'mod-routes',
+        categoryLabel: modCat,
+        label: getLabel('transport-routes', t.nav.transportRoutes),
+        sub: t.nav.transport,
+        route: 'transport-routes',
+        kind: 'module',
+      },
+      {
+        id: 'mod-trio',
+        categoryLabel: modCat,
+        label: getLabel('transport-trio', t.nav.transportTrio),
+        sub: lang === 'tr' ? 'Canlı Araç Takip Haritası' : 'Live Vehicle Telemetry Map',
+        route: 'transport-trio',
+        kind: 'vehicle',
+      },
+      {
+        id: 'mod-payments',
+        categoryLabel: modCat,
+        label: getLabel('payments', t.nav.payments),
+        sub: `${payments.length} ${lang === 'tr' ? 'kayıt' : 'records'}`,
+        route: 'payments',
+        kind: 'payment',
+      },
+      {
+        id: 'mod-personnel',
+        categoryLabel: modCat,
+        label: getLabel('personnel', t.nav.personnel),
+        sub: `${personnel.length} ${lang === 'tr' ? 'kayıt' : 'records'}`,
+        route: 'personnel',
+        kind: 'personnel',
+      },
+      {
+        id: 'mod-insurance',
+        categoryLabel: modCat,
+        label: getLabel('insurance', t.nav.insurance),
+        sub: `${compliance.length} ${lang === 'tr' ? 'kayıt' : 'records'}`,
+        route: 'insurance',
+        kind: 'compliance',
+      },
+      {
+        id: 'mod-tax',
+        categoryLabel: modCat,
+        label: getLabel('tax-sgk', t.nav.taxSgk),
+        sub: `${taxSgk.length} ${lang === 'tr' ? 'kayıt' : 'records'}`,
+        route: 'tax-sgk',
+        kind: 'tax',
+      },
+      {
+        id: 'mod-parts-filters',
+        categoryLabel: modCat,
+        label: getLabel('parts-filters', t.nav.partsFilters),
+        sub: `${t.nav.parts} · ${parts.length} ${lang === 'tr' ? 'parça' : 'parts'}`,
+        route: 'parts-filters',
+        kind: 'part',
+      },
+      {
+        id: 'mod-parts-mech',
+        categoryLabel: modCat,
+        label: getLabel('parts-mechanical', t.nav.partsMechanical),
+        sub: t.nav.parts,
+        route: 'parts-mechanical',
+        kind: 'part',
+      },
+      {
+        id: 'mod-parts-req',
+        categoryLabel: modCat,
+        label: getLabel('parts-requests', t.nav.partsRequests),
+        sub: t.nav.parts,
+        route: 'parts-requests',
+        kind: 'part',
+      },
+      {
+        id: 'mod-data-hub',
+        categoryLabel: modCat,
+        label: t.nav.dataHub,
+        sub: lang === 'tr' ? 'Excel/CSV Yükleme & Gemini AI Sohbet' : 'Excel/CSV Upload & Gemini AI Chat',
+        route: 'data-hub',
+        kind: 'custom',
+      },
+      {
+        id: 'mod-settings',
+        categoryLabel: modCat,
+        label: t.nav.settings,
+        sub: lang === 'tr' ? 'Firma Profili ve Uyarı Eşikleri' : 'Company Profile & Thresholds',
+        route: 'settings',
+        kind: 'module',
+      },
+    ];
 
+    customCategories.forEach((cat) => {
+      base.push({
+        id: `mod-custom-${cat.id}`,
+        categoryLabel: customCat,
+        label: cat.name,
+        sub: `${cat.rows.length} ${lang === 'tr' ? 'satır' : 'rows'} · ${cat.columns.length} ${lang === 'tr' ? 'sütun' : 'cols'}`,
+        route: `custom:${cat.id}`,
+        kind: 'custom',
+      });
+    });
+
+    return base;
+  }, [
+    t,
+    lang,
+    categoryLabels,
+    customCategories,
+    shipments.length,
+    vehicles.length,
+    payments.length,
+    personnel.length,
+    compliance.length,
+    taxSgk.length,
+    parts.length,
+  ]);
+
+  const searchResults = useMemo<SearchResultItem[]>(() => {
+    const locale = lang === 'tr' ? 'tr-TR' : 'en-US';
+    const q = query.trim().toLocaleLowerCase(locale);
+    if (!q) {
+      return moduleEntries.slice(0, 8);
+    }
+
+    const match = (val?: string | number | null) =>
+      String(val ?? '').toLocaleLowerCase(locale).includes(q);
+
+    const results: SearchResultItem[] = [];
+
+    // 1. Modules & Custom Categories
+    moduleEntries.forEach((m) => {
+      if (match(m.label) || match(m.sub)) {
+        results.push(m);
+      }
+    });
+
+    // 2. Shipments
     shipments.forEach((s) => {
       if (
-        s.id.toLowerCase().includes(q) ||
-        s.plate.toLowerCase().includes(q) ||
-        s.driverName.toLowerCase().includes(q) ||
-        s.destination.toLowerCase().includes(q)
+        match(s.id) ||
+        match(s.plate) ||
+        match(s.driverName) ||
+        match(s.origin) ||
+        match(s.destination) ||
+        match(s.cargo)
       ) {
         results.push({
+          id: `ship-${s.id}`,
+          categoryLabel: getLabel('transport-shipments', t.nav.transportShipments),
           label: `${s.id} · ${s.plate}`,
-          sub: `${s.origin} → ${s.destination} (${s.driverName})`,
+          sub: `${s.origin} → ${s.destination}${s.driverName ? ` (${s.driverName})` : ''}`,
           route: 'transport-shipments',
+          kind: 'shipment',
         });
       }
     });
 
+    // 3. Vehicles
     vehicles.forEach((v) => {
-      if (v.plate.toLowerCase().includes(q) || v.model.toLowerCase().includes(q)) {
-        results.push({
-          label: `${v.plate} · ${v.model}`,
-          sub: v.currentLocation,
-          route: 'transport-fleet',
-        });
-      }
-    });
-
-    parts.forEach((p) => {
       if (
-        p.sku.toLowerCase().includes(q) ||
-        p.nameTr.toLowerCase().includes(q) ||
-        p.nameEn.toLowerCase().includes(q)
+        match(v.plate) ||
+        match(v.trailerPlate) ||
+        match(v.model) ||
+        match(v.driverName) ||
+        match(v.currentLocation)
       ) {
         results.push({
-          label: `${p.sku}`,
+          id: `veh-${v.id}`,
+          categoryLabel: getLabel('transport-fleet', t.nav.transportFleet),
+          label: `${v.plate} · ${v.model}`,
+          sub: v.currentLocation || v.driverName || v.assignedRoute,
+          route: 'transport-fleet',
+          kind: 'vehicle',
+        });
+      }
+    });
+
+    // 4. Payments
+    payments.forEach((p) => {
+      if (match(p.invoiceNo) || match(p.counterparty) || match(p.category) || match(p.status)) {
+        results.push({
+          id: `pay-${p.id}`,
+          categoryLabel: getLabel('payments', t.nav.payments),
+          label: `${p.counterparty} · ${p.invoiceNo}`,
+          sub: `${p.amountTry.toLocaleString(locale)} ₺ · ${p.dueDate}`,
+          route: 'payments',
+          kind: 'payment',
+        });
+      }
+    });
+
+    // 5. Personnel
+    personnel.forEach((p) => {
+      if (match(p.name) || match(p.phone) || match(p.assignedPlate) || match(p.role)) {
+        results.push({
+          id: `pers-${p.id}`,
+          categoryLabel: getLabel('personnel', t.nav.personnel),
+          label: p.name,
+          sub: `${p.assignedPlate || '—'} · ${p.phone}`,
+          route: 'personnel',
+          kind: 'personnel',
+        });
+      }
+    });
+
+    // 6. Compliance / Insurance
+    compliance.forEach((c) => {
+      if (match(c.plate) || match(c.policyNo) || match(c.provider) || match(c.type)) {
+        results.push({
+          id: `comp-${c.id}`,
+          categoryLabel: getLabel('insurance', t.nav.insurance),
+          label: `${c.plate} · ${c.type.toUpperCase()}`,
+          sub: `${c.provider} · ${c.policyNo}`,
+          route: 'insurance',
+          kind: 'compliance',
+        });
+      }
+    });
+
+    // 7. Tax & SGK
+    taxSgk.forEach((tx) => {
+      if (match(tx.code) || match(tx.titleTr) || match(tx.titleEn) || match(tx.period)) {
+        results.push({
+          id: `tax-${tx.id}`,
+          categoryLabel: getLabel('tax-sgk', t.nav.taxSgk),
+          label: `${tx.code} · ${lang === 'tr' ? tx.titleTr : tx.titleEn}`,
+          sub: `${tx.period} · ${tx.amountTry.toLocaleString(locale)} ₺`,
+          route: 'tax-sgk',
+          kind: 'tax',
+        });
+      }
+    });
+
+    // 8. Spare Parts
+    parts.forEach((p) => {
+      if (match(p.sku) || match(p.nameTr) || match(p.nameEn) || match(p.binLocation)) {
+        results.push({
+          id: `part-${p.id}`,
+          categoryLabel: t.nav.parts,
+          label: p.sku,
           sub: lang === 'tr' ? p.nameTr : p.nameEn,
           route: p.category === 'filter' ? 'parts-filters' : 'parts-mechanical',
+          kind: 'part',
         });
       }
     });
 
-    return results.slice(0, 7);
-  }, [query, shipments, vehicles, parts, lang]);
+    // 9. Custom Category Rows
+    customCategories.forEach((cat) => {
+      let matchedCount = 0;
+      for (let i = 0; i < cat.rows.length && matchedCount < 3; i++) {
+        const row = cat.rows[i];
+        const vals = Object.values(row);
+        if (vals.some((v) => match(v))) {
+          matchedCount += 1;
+          results.push({
+            id: `crow-${cat.id}-${i}`,
+            categoryLabel: cat.name,
+            label: vals.filter(Boolean).slice(0, 2).join(' · ') || cat.name,
+            sub: vals.filter(Boolean).slice(2, 5).join(' · ') || cat.name,
+            route: `custom:${cat.id}`,
+            kind: 'custom',
+          });
+        }
+      }
+    });
+
+    return results.slice(0, 12);
+  }, [
+    query,
+    lang,
+    moduleEntries,
+    shipments,
+    vehicles,
+    payments,
+    personnel,
+    compliance,
+    taxSgk,
+    parts,
+    customCategories,
+    t,
+    categoryLabels,
+  ]);
+
+  const handleSelectResult = (item: SearchResultItem) => {
+    onNavigate(item.route);
+    setSearchOpen(false);
+    setQuery('');
+  };
+
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setSearchOpen(false);
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex((prev) => (searchResults.length > 0 ? (prev + 1) % searchResults.length : 0));
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex((prev) =>
+        searchResults.length > 0 ? (prev - 1 + searchResults.length) % searchResults.length : 0
+      );
+      return;
+    }
+    if (e.key === 'Enter' && searchResults[activeIndex]) {
+      e.preventDefault();
+      handleSelectResult(searchResults[activeIndex]);
+    }
+  };
+
+  const renderKindIcon = (kind: SearchResultItem['kind']) => {
+    switch (kind) {
+      case 'shipment':
+      case 'vehicle':
+        return <Truck className="w-4 h-4 text-[#0B2147]" />;
+      case 'payment':
+        return <Wallet className="w-4 h-4 text-emerald-600" />;
+      case 'personnel':
+        return <Users className="w-4 h-4 text-blue-600" />;
+      case 'compliance':
+        return <ShieldCheck className="w-4 h-4 text-amber-600" />;
+      case 'tax':
+        return <Landmark className="w-4 h-4 text-purple-600" />;
+      case 'part':
+        return <Wrench className="w-4 h-4 text-slate-600" />;
+      case 'custom':
+        return <Database className="w-4 h-4 text-[#A81B33]" />;
+      default:
+        return <Layers className="w-4 h-4 text-[#0B2147]" />;
+    }
+  };
 
   const unreadCount = readAll ? 0 : alerts.length;
 
   return (
-    <header className="h-14 sm:h-16 bg-[#0B2147] text-white border-b border-white/10 px-3 lg:px-6 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-20 shadow-sm">
+    <header className="h-14 sm:h-16 bg-[#0B2147] text-white border-b border-white/10 px-3 lg:px-6 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-20 shadow-sm">
       {/* Left: Mobile trigger + Breadcrumb */}
-      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 max-w-[180px] sm:max-w-[240px] xl:max-w-[280px]">
         <button
           onClick={onOpenMobileMenu}
-          className="lg:hidden p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white active:scale-95 transition-transform"
+          className="lg:hidden p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white active:scale-95 transition-transform shrink-0"
           aria-label="Open menu"
         >
           <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -204,45 +595,35 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
       </div>
 
-      {/* Center-right: Global Search */}
-      <div className="relative flex-1 max-w-md hidden lg:block">
-        <div className="relative">
-          <Search className="w-4 h-4 text-slate-300 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onFocus={() => setSearchFocused(true)}
-            onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
-            placeholder={t.searchPlaceholder}
-            className="w-full bg-white/10 hover:bg-white/15 focus:bg-white text-white focus:text-slate-900 placeholder-slate-300 focus:placeholder-slate-400 text-xs rounded-lg pl-9 pr-3 py-2 border border-white/15 focus:border-white focus:outline-none transition-colors"
-          />
-        </div>
-        {searchFocused && query.trim().length > 0 && (
-          <div className="absolute left-0 right-0 mt-1.5 bg-white text-slate-900 rounded-xl shadow-xl border border-slate-200 overflow-hidden z-50">
-            {searchResults.length === 0 ? (
-              <div className="px-4 py-3 text-xs text-slate-500">{t.noSearchResults}</div>
-            ) : (
-              searchResults.map((item, idx) => (
-                <button
-                  key={`${item.label}-${idx}`}
-                  onMouseDown={() => {
-                    onNavigate(item.route);
-                    setQuery('');
-                  }}
-                  className="w-full text-left px-4 py-2.5 hover:bg-slate-50 border-b last:border-b-0 border-slate-100 flex flex-col"
-                >
-                  <span className="text-xs font-bold text-[#0B2147]">{item.label}</span>
-                  <span className="text-[11px] text-slate-500 truncate">{item.sub}</span>
-                </button>
-              ))
-            )}
-          </div>
-        )}
-      </div>
+      {/* Center: Global Search Trigger (Desktop / Tablet) */}
+      <button
+        type="button"
+        onClick={() => setSearchOpen(true)}
+        aria-label={t.searchPlaceholder}
+        className="hidden md:flex items-center justify-between gap-2 min-w-[180px] lg:min-w-[210px] xl:min-w-[260px] max-w-md flex-1 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-xs text-slate-100 cursor-text transition-colors"
+      >
+        <span className="flex items-center gap-2 truncate">
+          <Search className="w-3.5 h-3.5 text-slate-200 shrink-0" />
+          <span className="truncate text-slate-200">
+            {lang === 'tr' ? 'Portalda ara...' : 'Search portal...'}
+          </span>
+        </span>
+        <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded bg-white/15 text-[10px] font-mono text-slate-200 shrink-0">
+          ⌘K
+        </kbd>
+      </button>
 
-      {/* Right: Auto-save status, Date, TR|EN toggle, Notifications, Manager Profile */}
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+      {/* Right: Auto-save status, Date, Mobile Search, Excel, TR|EN, Notifications, Manager Profile */}
+      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => setSearchOpen(true)}
+          aria-label={t.searchPlaceholder}
+          className="md:hidden p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
+        >
+          <Search className="w-4 h-4" />
+        </button>
+
         <div
           className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 text-[11px] font-medium text-slate-200 border border-white/10"
           title={lastSavedAt}
@@ -259,7 +640,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           </span>
         </div>
 
-        <div className="hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 text-xs text-slate-100 border border-white/10">
+        <div className="hidden 2xl:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 text-xs text-slate-100 border border-white/10">
           <Calendar className="w-3.5 h-3.5 text-slate-300" />
           <span>{formattedDate}</span>
         </div>
@@ -385,6 +766,126 @@ export const TopBar: React.FC<TopBarProps> = ({
           <span className="hidden lg:inline">{t.logout}</span>
         </button>
       </div>
+
+      {/* Global Command Search Modal rendered in document.body */}
+      {searchOpen &&
+        createPortal(
+          <div
+            className="asav-backdrop-in fixed inset-0 z-[80] bg-slate-950/60 backdrop-blur-[2px] flex items-start justify-center pt-[10vh] sm:pt-[12vh] px-3 sm:px-4"
+            onClick={() => setSearchOpen(false)}
+          >
+            <div
+              className="asav-modal-in w-full max-w-2xl bg-white text-slate-900 rounded-2xl shadow-2xl border border-slate-200 overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Search Input Header */}
+              <div className="flex items-center gap-2.5 px-4 py-3 border-b border-slate-200 bg-slate-50/70">
+                <Search className="w-4 h-4 text-[#0B2147] shrink-0 pointer-events-none" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={handleSearchKeyDown}
+                  placeholder={t.searchPlaceholder}
+                  autoFocus
+                  className="flex-1 bg-transparent text-sm text-slate-900 placeholder-slate-400 focus:outline-none"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery('');
+                      searchInputRef.current?.focus();
+                    }}
+                    className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70"
+                    aria-label="Clear search"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen(false)}
+                  className="px-2 py-1 rounded-md border border-slate-300 bg-white text-[10.5px] font-bold text-slate-600 hover:bg-slate-100"
+                >
+                  ESC
+                </button>
+              </div>
+
+              {/* Search Results */}
+              <div className="max-h-[60vh] overflow-y-auto divide-y divide-slate-100">
+                {!query.trim() && (
+                  <div className="px-4 py-2 bg-slate-50/60 text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
+                    {lang === 'tr' ? 'Hızlı Modül & Kategori Erişimi' : 'Quick Module Access'}
+                  </div>
+                )}
+
+                {searchResults.length === 0 ? (
+                  <div className="px-4 py-8 text-center text-xs text-slate-500">
+                    {t.noSearchResults}
+                  </div>
+                ) : (
+                  searchResults.map((item, idx) => {
+                    const isActive = idx === activeIndex;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onMouseEnter={() => setActiveIndex(idx)}
+                        onClick={() => handleSelectResult(item)}
+                        className={`w-full text-left px-4 py-2.5 flex items-center justify-between gap-3 transition-colors ${
+                          isActive ? 'bg-[#0B2147]/5' : 'hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center shrink-0">
+                            {renderKindIcon(item.kind)}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-bold text-[#0B2147] truncate">
+                                {item.label}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold text-slate-600 shrink-0">
+                                {item.categoryLabel}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                              {item.sub}
+                            </div>
+                          </div>
+                        </div>
+                        <ArrowRight
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            isActive ? 'text-[#0B2147]' : 'text-slate-300'
+                          }`}
+                        />
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Footer Hints */}
+              <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[10.5px] text-slate-500">
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex items-center gap-1">
+                    <CornerDownLeft className="w-3 h-3" />
+                    {lang === 'tr' ? 'Aç' : 'Open'}
+                  </span>
+                  <span>↑↓ {lang === 'tr' ? 'Gezin' : 'Navigate'}</span>
+                </div>
+                <span>
+                  {lang === 'tr'
+                    ? 'Modüller, Plakalar, Seferler, Parçalar ve Özel Kategoriler'
+                    : 'Modules, Plates, Shipments, Parts & Custom Categories'}
+                </span>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </header>
   );
 };

@@ -242,7 +242,7 @@ export const TrioTrackingView: React.FC<TrioTrackingViewProps> = ({
         <div className="xl:col-span-5 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden max-h-[380px] xl:h-[440px]">
           <div className="p-3.5 border-b border-slate-200">
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={search}
