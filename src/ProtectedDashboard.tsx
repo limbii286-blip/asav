@@ -75,6 +75,8 @@ export function ProtectedDashboard() {
 
   const shipmentSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const profileSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const warningSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const snapshotRef = useRef<DashboardSnapshot | null>(null);
 
   const t = translations[lang];
@@ -84,9 +86,23 @@ export function ProtectedDashboard() {
     document.title = 'ASAV | Operasyon ve Filo Yönetim Paneli';
   }, [lang]);
 
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, [activeRoute]);
+
+  useEffect(() => {
+    return () => {
+      if (shipmentSaveTimer.current) clearTimeout(shipmentSaveTimer.current);
+      if (profileSaveTimer.current) clearTimeout(profileSaveTimer.current);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (warningSaveTimer.current) clearTimeout(warningSaveTimer.current);
+    };
+  }, []);
+
   const notify = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 3000);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 3000);
   };
 
   // Fast initial fetch + real-time Firestore listener (non-destructive error handling)
@@ -571,14 +587,22 @@ export function ProtectedDashboard() {
     }, 400);
   };
 
-  const handleSaveWarningDays = async (days: number) => {
+  const handleSaveWarningDays = (days: number) => {
     if (!snapshotRef.current) return;
     const safeDays = Math.max(7, Math.min(45, Number(days) || 15));
     setWarningDaysDraft(safeDays);
-    await persistSnapshot({
+    const nextSnapshot: DashboardSnapshot = {
       ...snapshotRef.current,
       warningDaysThreshold: safeDays,
-    });
+    };
+    snapshotRef.current = nextSnapshot;
+    setSnapshot(nextSnapshot);
+    setSaveState('saving');
+    if (warningSaveTimer.current) clearTimeout(warningSaveTimer.current);
+    warningSaveTimer.current = setTimeout(async () => {
+      if (!snapshotRef.current) return;
+      await persistSnapshot(snapshotRef.current);
+    }, 350);
   };
 
   // --- Trio Mobil Sync & Config ---
@@ -734,6 +758,7 @@ export function ProtectedDashboard() {
           />
 
           <main className="flex-1 p-3.5 sm:p-6 pb-24 lg:pb-6 max-w-[1600px] w-full mx-auto">
+            <div key={activeRoute} className="asav-view-enter">
             {activeRoute === 'dashboard' && (
               <DashboardView
                 shipments={snapshot.shipments}
@@ -858,6 +883,7 @@ export function ProtectedDashboard() {
                 onSaveProfile={handleSaveProfile}
               />
             )}
+            </div>
           </main>
         </div>
 
@@ -1155,7 +1181,7 @@ export function ProtectedDashboard() {
 
         {/* Toast Notification */}
         {toast && (
-          <div className="fixed bottom-20 lg:bottom-5 right-4 left-4 sm:left-auto sm:right-5 z-50 bg-[#0B2147] text-white px-4 py-3 rounded-xl shadow-xl border border-white/15 flex items-center gap-2.5 text-xs font-semibold">
+          <div className="asav-toast-in fixed bottom-20 lg:bottom-5 right-4 left-4 sm:left-auto sm:right-5 z-50 bg-[#0B2147] text-white px-4 py-3 rounded-xl shadow-xl border border-white/15 flex items-center gap-2.5 text-xs font-semibold">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>{toast}</span>
           </div>

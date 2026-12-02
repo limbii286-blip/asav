@@ -126,7 +126,7 @@ export const TransportView: React.FC<TransportViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Inner Module Tab Bar */}
-      <div className="bg-white rounded-xl border border-slate-200 p-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-sm">
+      <div className="bg-white rounded-xl border border-slate-200 p-2 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 shadow-sm">
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
           <button
             onClick={() => onNavigate('transport-shipments')}
@@ -170,7 +170,7 @@ export const TransportView: React.FC<TransportViewProps> = ({
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => {
               if (activeSubRoute === 'transport-fleet') {
@@ -295,7 +295,7 @@ export const TransportView: React.FC<TransportViewProps> = ({
                       {formatTry(s.freightAmountTry)}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
                       <div
                         className={`h-full rounded-full ${
@@ -357,7 +357,7 @@ export const TransportView: React.FC<TransportViewProps> = ({
                         <div className="text-[11px] text-slate-500 tabular-nums">{s.weightTons} ton</div>
                       </td>
                       <td className="py-3.5 px-4 min-w-[115px]">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
                             <div
                               className={`h-full rounded-full ${
@@ -799,7 +799,7 @@ export const TransportView: React.FC<TransportViewProps> = ({
             ) : (
               <span />
             )}
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setVehicleModalOpen(false)}

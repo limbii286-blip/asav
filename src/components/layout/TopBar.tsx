@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   Calendar,
@@ -50,6 +50,25 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [searchFocused, setSearchFocused] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [readAll, setReadAll] = useState(false);
+  const notifRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!notifOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setNotifOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [notifOpen]);
 
   const initials = useMemo(() => {
     const tokens = managerName.trim().split(/\s+/).filter(Boolean);
@@ -165,7 +184,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               {routeTitle}
             </h1>
             <span
-              className={`sm:hidden inline-block w-2 h-2 rounded-full shrink-0 ${
+              className={`lg:hidden inline-block w-2 h-2 rounded-full shrink-0 ${
                 saveState === 'saving' ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400'
               }`}
               title={saveState === 'saving' ? t.saving : t.autoSaved}
@@ -178,7 +197,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
 
       {/* Center-right: Global Search */}
-      <div className="relative flex-1 max-w-md hidden md:block">
+      <div className="relative flex-1 max-w-md hidden lg:block">
         <div className="relative">
           <Search className="w-4 h-4 text-slate-300 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -217,7 +236,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       {/* Right: Auto-save status, Date, TR|EN toggle, Notifications, Manager Profile */}
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
         <div
-          className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 text-[11px] font-medium text-slate-200 border border-white/10"
+          className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 text-[11px] font-medium text-slate-200 border border-white/10"
           title={lastSavedAt}
         >
           <span
@@ -243,7 +262,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           title={t.excelReport}
         >
           <FileSpreadsheet className="w-3.5 h-3.5" />
-          <span className="hidden md:inline">{t.excelReport}</span>
+          <span className="hidden lg:inline">{t.excelReport}</span>
         </button>
 
         {/* TR | EN Language Switcher */}
@@ -271,7 +290,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
 
         {/* Notifications Bell */}
-        <div className="relative">
+        <div className="relative" ref={notifRef}>
           <button
             onClick={() => setNotifOpen((o) => !o)}
             className="relative p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
@@ -285,7 +304,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             )}
           </button>
           {notifOpen && (
-            <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-[68px] sm:top-auto sm:mt-2 sm:w-96 bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 z-50 overflow-hidden">
+            <div className="asav-view-enter fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-[68px] sm:top-auto sm:mt-2 sm:w-96 bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 z-50 overflow-hidden">
               <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
                 <span className="text-xs font-bold text-[#0B2147]">{t.notifications}</span>
                 <button
@@ -336,7 +355,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
 
         {/* Internal Manager Profile & Logout */}
-        <div className="hidden sm:flex items-center gap-2.5 pl-2 border-l border-white/15">
+        <div className="hidden md:flex items-center gap-2.5 pl-2 border-l border-white/15">
           <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#C41E3A] to-[#8B1326] flex items-center justify-center text-xs font-bold text-white shadow">
             {initials}
           </div>
@@ -355,7 +374,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           title={t.logout}
         >
           <LogOut className="w-3.5 h-3.5" />
-          <span className="hidden md:inline">{t.logout}</span>
+          <span className="hidden lg:inline">{t.logout}</span>
         </button>
       </div>
     </header>

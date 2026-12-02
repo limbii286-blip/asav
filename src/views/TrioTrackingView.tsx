@@ -77,8 +77,10 @@ export const TrioTrackingView: React.FC<TrioTrackingViewProps> = ({
     const layer = L.layerGroup().addTo(map);
     mapRef.current = map;
     markersRef.current = layer;
+    const resizeTimer = setTimeout(() => map.invalidateSize(), 180);
 
     return () => {
+      clearTimeout(resizeTimer);
       map.remove();
       mapRef.current = null;
       markersRef.current = null;

@@ -152,7 +152,7 @@ export const PartsView: React.FC<PartsViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Sub-navigation Tabs */}
-      <div className="bg-white rounded-xl border border-slate-200 p-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-sm">
+      <div className="bg-white rounded-xl border border-slate-200 p-2 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 shadow-sm">
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
           <button
             onClick={() => onNavigate('parts-filters')}
@@ -189,7 +189,7 @@ export const PartsView: React.FC<PartsViewProps> = ({
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() =>
               exportSheetToExcel(
@@ -418,7 +418,68 @@ export const PartsView: React.FC<PartsViewProps> = ({
                 : 'Workshop part issuances and active bay maintenance tickets'}
             </p>
           </div>
-          <div className="overflow-x-auto">
+
+          {/* Mobile Workshop Request Cards */}
+          <div className="md:hidden divide-y divide-slate-100">
+            {requests.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-400">
+                {lang === 'tr' ? 'Henüz kayıtlı bakım / parça talebi bulunmuyor.' : 'No workshop requests recorded yet.'}
+              </div>
+            ) : (
+              requests.map((req) => {
+                const nextStatus: PartRequestStatus | null =
+                  req.status === 'pending'
+                    ? 'installing'
+                    : req.status === 'installing'
+                    ? 'completed'
+                    : null;
+                return (
+                  <div key={req.id} className="p-4 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-bold text-[#0B2147]">{req.ticketNo}</span>
+                      <StatusBadge status={req.status} />
+                    </div>
+                    <div className="text-xs font-bold text-slate-900">
+                      {lang === 'tr' ? req.partNameTr : req.partNameEn}
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-500">
+                      <span>
+                        <strong className="text-slate-800">{req.plate}</strong> · {req.partSku}
+                      </span>
+                      <span className="font-bold text-slate-800 tabular-nums">
+                        {req.qty} {lang === 'tr' ? 'adet' : 'pcs'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
+                      <span>
+                        {req.mechanic} · {req.requestDate}
+                      </span>
+                      <div className="inline-flex items-center gap-1.5">
+                        {nextStatus && (
+                          <button
+                            onClick={() => onUpdatePartRequestStatus(req.id, nextStatus)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0B2147] text-white text-[11px] font-semibold"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            {t.actions.advanceStatus}
+                          </button>
+                        )}
+                        <button
+                          onClick={() => onDeletePartRequest(req.id)}
+                          className="p-1.5 rounded-lg bg-red-50 text-red-700 hover:bg-red-100"
+                          title={t.delete}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -697,7 +758,7 @@ export const PartsView: React.FC<PartsViewProps> = ({
             ) : (
               <span />
             )}
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setPartModalOpen(false)}

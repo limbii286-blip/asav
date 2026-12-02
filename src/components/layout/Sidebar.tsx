@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Home,
   Truck,
@@ -53,6 +53,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const isTransportActive = activeRoute.startsWith('transport-');
   const isPartsActive = activeRoute.startsWith('parts-');
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseMobile();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileOpen, onCloseMobile]);
 
   const handleNav = (route: NavRoute) => {
     onNavigate(route);
@@ -323,10 +340,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm"
+            className="asav-backdrop-in fixed inset-0 bg-slate-950/60 backdrop-blur-sm"
             onClick={onCloseMobile}
           />
-          <div className="relative z-10 h-full">{sidebarContent}</div>
+          <div className="asav-slide-left-in relative z-10 h-full">{sidebarContent}</div>
         </div>
       )}
     </>

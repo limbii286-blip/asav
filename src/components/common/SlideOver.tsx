@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 
 interface SlideOverProps {
@@ -16,15 +16,32 @@ export const SlideOver: React.FC<SlideOverProps> = ({
   subtitle,
   children,
 }) => {
+  useEffect(() => {
+    if (!open) return;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
       <div
-        className="fixed inset-0 bg-slate-950/50 backdrop-blur-[2px]"
+        className="asav-backdrop-in fixed inset-0 bg-slate-950/50 backdrop-blur-[2px]"
         onClick={onClose}
       />
-      <div className="relative z-10 w-full max-w-lg bg-white h-full shadow-2xl flex flex-col border-l border-slate-200">
+      <div className="asav-slide-right-in relative z-10 w-full max-w-lg bg-white h-full shadow-2xl flex flex-col border-l border-slate-200">
         <div className="px-6 py-4 bg-[#0B2147] text-white flex items-start justify-between gap-4">
           <div>
             <h3 className="text-base font-bold">{title}</h3>
