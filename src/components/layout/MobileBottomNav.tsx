@@ -17,6 +17,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   const { lang } = useLanguage();
 
   const isTransportTab =
+    activeRoute === 'transport-monthly' ||
+    activeRoute === 'transport-fuel' ||
     activeRoute === 'transport-shipments' ||
     activeRoute === 'transport-fleet' ||
     activeRoute === 'transport-routes';
@@ -50,7 +52,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       label: lang === 'tr' ? 'Nakliye' : 'Trips',
       icon: Truck,
       active: isTransportTab,
-      onClick: () => onNavigate('transport-shipments'),
+      onClick: () => onNavigate('transport-monthly'),
     },
     {
       id: 'trio',

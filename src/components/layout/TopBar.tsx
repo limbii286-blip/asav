@@ -184,6 +184,8 @@ export const TopBar: React.FC<TopBarProps> = ({
     }
     const map: Record<string, string> = {
       dashboard: t.nav.dashboard,
+      'transport-monthly': `${t.nav.transport} / ${getLabel('transport-monthly', t.nav.transportMonthly)}`,
+      'transport-fuel': `${t.nav.transport} / ${getLabel('transport-fuel', t.nav.transportFuel)}`,
       'transport-shipments': `${t.nav.transport} / ${getLabel('transport-shipments', t.nav.transportShipments)}`,
       'transport-fleet': `${t.nav.transport} / ${getLabel('transport-fleet', t.nav.transportFleet)}`,
       'transport-routes': `${t.nav.transport} / ${getLabel('transport-routes', t.nav.transportRoutes)}`,
@@ -212,6 +214,22 @@ export const TopBar: React.FC<TopBarProps> = ({
         sub: lang === 'tr' ? 'Yönetici Özeti, KPI ve Canlı Durum' : 'Executive Summary & Live KPIs',
         route: 'dashboard',
         kind: 'module',
+      },
+      {
+        id: 'mod-monthly',
+        categoryLabel: modCat,
+        label: getLabel('transport-monthly', t.nav.transportMonthly),
+        sub: lang === 'tr' ? 'Yönetim Özeti, Araç Sayfaları & Firmalar Rehberi' : 'Monthly Summary & Vehicle Sheets',
+        route: 'transport-monthly',
+        kind: 'shipment',
+      },
+      {
+        id: 'mod-fuel',
+        categoryLabel: modCat,
+        label: getLabel('transport-fuel', t.nav.transportFuel),
+        sub: lang === 'tr' ? 'Yakıt (Petrol) Giderleri & KM Analizi' : 'Fuel Spend & KM Analysis',
+        route: 'transport-fuel',
+        kind: 'vehicle',
       },
       {
         id: 'mod-shipments',

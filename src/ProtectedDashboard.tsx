@@ -9,7 +9,10 @@ import {
   ComplianceItem,
   CustomCategory,
   DashboardSnapshot,
+  FirmDirectoryEntry,
+  FuelKmLog,
   Language,
+  MonthlyVehicleSheet,
   NavRoute,
   PartRequestStatus,
   PaymentItem,
@@ -52,6 +55,14 @@ const DataHubView = lazy(() =>
 
 const CustomCategoryView = lazy(() =>
   import('./views/CustomCategoryView').then((m) => ({ default: m.CustomCategoryView }))
+);
+
+const MonthlyFleetView = lazy(() =>
+  import('./views/MonthlyFleetView').then((m) => ({ default: m.MonthlyFleetView }))
+);
+
+const FuelTrackingView = lazy(() =>
+  import('./views/FuelTrackingView').then((m) => ({ default: m.FuelTrackingView }))
 );
 
 const DEFAULT_TRIO_CONFIG: TrioConfig = {
@@ -985,6 +996,39 @@ export function ProtectedDashboard() {
     notify(lang === 'tr' ? 'Son AI değişikliği geri alındı.' : 'Last AI change reverted.');
   };
 
+  const handleUpdateMonthlySheets = async (next: MonthlyVehicleSheet[]) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({ ...snapshotRef.current, monthlySheets: next });
+    notify(lang === 'tr' ? 'Aylık araç bilgisi güncellendi.' : 'Monthly fleet sheet updated.');
+  };
+
+  const handleUpdateFirmDirectory = async (next: FirmDirectoryEntry[]) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({ ...snapshotRef.current, firmDirectory: next });
+    notify(lang === 'tr' ? 'Firmalar rehberi güncellendi.' : 'Firm directory updated.');
+  };
+
+  const handleAddFuelLog = async (sheetId: string, log: Omit<FuelKmLog, 'id'>) => {
+    if (!snapshotRef.current) return;
+    const sheets = snapshotRef.current.monthlySheets || [];
+    const created: FuelKmLog = { ...log, id: `FKM-${Date.now()}` };
+    const next = sheets.map((s) =>
+      s.id === sheetId ? { ...s, fuelLogs: [...s.fuelLogs, created] } : s
+    );
+    await persistSnapshot({ ...snapshotRef.current, monthlySheets: next });
+    notify(lang === 'tr' ? 'Yakıt / KM kaydı eklendi.' : 'Fuel / KM log added.');
+  };
+
+  const handleDeleteFuelLog = async (sheetId: string, logId: string) => {
+    if (!snapshotRef.current) return;
+    const sheets = snapshotRef.current.monthlySheets || [];
+    const next = sheets.map((s) =>
+      s.id === sheetId ? { ...s, fuelLogs: s.fuelLogs.filter((l) => l.id !== logId) } : s
+    );
+    await persistSnapshot({ ...snapshotRef.current, monthlySheets: next });
+    notify(lang === 'tr' ? 'Yakıt / KM kaydı silindi.' : 'Fuel / KM log deleted.');
+  };
+
   const handleExecuteAiAction = async (
     a: DataAnalysisResult
   ): Promise<{ ok: boolean; createdCustomId?: string; prevSnapshot?: DashboardSnapshot }> => {
@@ -1298,6 +1342,39 @@ export function ProtectedDashboard() {
                 onImportShipments={handleImportShipments}
                 onImportVehicles={handleImportVehicles}
               />
+            )}
+
+            {activeRoute === 'transport-monthly' && (
+              <Suspense
+                fallback={
+                  <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+                    {lang === 'tr' ? 'Aylık araç bilgisi yükleniyor...' : 'Loading monthly reports...'}
+                  </div>
+                }
+              >
+                <MonthlyFleetView
+                  sheets={snapshot.monthlySheets || []}
+                  firmDirectory={snapshot.firmDirectory || []}
+                  onUpdateSheets={handleUpdateMonthlySheets}
+                  onUpdateFirmDirectory={handleUpdateFirmDirectory}
+                />
+              </Suspense>
+            )}
+
+            {activeRoute === 'transport-fuel' && (
+              <Suspense
+                fallback={
+                  <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+                    {lang === 'tr' ? 'Yakıt takibi yükleniyor...' : 'Loading fuel tracking...'}
+                  </div>
+                }
+              >
+                <FuelTrackingView
+                  sheets={snapshot.monthlySheets || []}
+                  onAddFuelLog={handleAddFuelLog}
+                  onDeleteFuelLog={handleDeleteFuelLog}
+                />
+              </Suspense>
             )}
 
             {activeRoute === 'transport-trio' && (

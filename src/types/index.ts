@@ -6,6 +6,8 @@ export type NavRoute =
   | 'transport-fleet'
   | 'transport-routes'
   | 'transport-trio'
+  | 'transport-monthly'
+  | 'transport-fuel'
   | 'payments'
   | 'personnel'
   | 'insurance'
@@ -250,6 +252,61 @@ export interface CompanyProfile {
   accessRoles: Array<{ role: string; access: string }>;
 }
 
+export interface MonthlyTripRow {
+  id: string;
+  seq: number;
+  date: string;
+  tractorPlate: string;
+  trailerPlate: string;
+  driver: string;
+  firm: string;
+  invoiceAmount: number;
+  invoiceNo: string;
+  plannedPayDate: string;
+  paymentStatus: 'ÖDENDİ' | 'BEKLİYOR';
+  hgs: number;
+  commission: number;
+  allowance: number;
+  fuel: number;
+  otherExpense: number;
+  route: string;
+  phone: string;
+  note: string;
+}
+
+export interface FuelKmLog {
+  id: string;
+  date: string;
+  startKm: number;
+  endKm: number;
+  startTankL: number;
+  endTankL: number;
+  fuelUsedL: number;
+  fuelAmountTry: number;
+  station?: string;
+  note?: string;
+}
+
+export interface MonthlyVehicleSheet {
+  id: string;
+  monthKey: string;
+  monthLabel: string;
+  sheetTitle: string;
+  tractorPlate: string;
+  trailerPlate: string;
+  defaultDriver: string;
+  trips: MonthlyTripRow[];
+  fuelLogs: FuelKmLog[];
+}
+
+export interface FirmDirectoryEntry {
+  id: string;
+  no: number;
+  name: string;
+  phone: string;
+  defaultTermDays?: string;
+}
+
 export interface DashboardSnapshot {
   lastSavedAt: string;
   companyProfile: CompanyProfile;
@@ -259,6 +316,8 @@ export interface DashboardSnapshot {
   siteConfig?: SiteConfig;
   categoryLabels?: CategoryLabelOverrides;
   customCategories?: CustomCategory[];
+  monthlySheets?: MonthlyVehicleSheet[];
+  firmDirectory?: FirmDirectoryEntry[];
   shipments: Shipment[];
   vehicles: Vehicle[];
   personnel: Personnel[];

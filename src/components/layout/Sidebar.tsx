@@ -190,7 +190,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               type="button"
               onClick={() => {
                 setTransportOpen(true);
-                if (!isTransportActive) handleNav('transport-shipments');
+                if (!isTransportActive) handleNav('transport-monthly');
               }}
               className="flex-1 flex items-center gap-3 text-left min-w-0"
             >
@@ -218,6 +218,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {transportOpen && (
             <div className="mt-1 space-y-0.5">
               <button
+                onClick={() => handleNav('transport-monthly')}
+                className={subItemClass(activeRoute === 'transport-monthly')}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                <span className="truncate">{t.nav.transportMonthly}</span>
+              </button>
+              <button
+                onClick={() => handleNav('transport-fuel')}
+                className={subItemClass(activeRoute === 'transport-fuel')}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
+                <span className="truncate">{t.nav.transportFuel}</span>
+              </button>
+              <button
+                onClick={() => handleNav('transport-trio')}
+                className={subItemClass(activeRoute === 'transport-trio')}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                <span className="truncate">{t.nav.transportTrio}</span>
+              </button>
+              <button
                 onClick={() => handleNav('transport-shipments')}
                 className={subItemClass(activeRoute === 'transport-shipments')}
               >
@@ -237,13 +258,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-current opacity-75" />
                 <span className="truncate">{t.nav.transportRoutes}</span>
-              </button>
-              <button
-                onClick={() => handleNav('transport-trio')}
-                className={subItemClass(activeRoute === 'transport-trio')}
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                <span className="truncate">{t.nav.transportTrio}</span>
               </button>
             </div>
           )}

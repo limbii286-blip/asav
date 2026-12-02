@@ -99,6 +99,8 @@ export const RENAMABLE_NAV_KEYS: Array<{
   { key: 'transportFleet', defaultTr: 'Filo & Araç Durumu', defaultEn: 'Fleet & Vehicle Status', targetEntity: 'vehicles' },
   { key: 'transportRoutes', defaultTr: 'Rotalar & Sevkiyat Takvimi', defaultEn: 'Routes & Dispatch Schedule' },
   { key: 'transportTrio', defaultTr: 'Trio Araç Takip', defaultEn: 'Trio GPS Tracking' },
+  { key: 'transportMonthly', defaultTr: 'Araçlar Aylık Bilgi', defaultEn: 'Monthly Fleet Reports' },
+  { key: 'transportFuel', defaultTr: 'Yakıt (Petrol)', defaultEn: 'Fuel & Consumption' },
   { key: 'payments', defaultTr: 'Ödemeler', defaultEn: 'Payments & Ledger', targetEntity: 'payments' },
   { key: 'personnel', defaultTr: 'Personel', defaultEn: 'Personnel', targetEntity: 'personnel' },
   { key: 'insurance', defaultTr: 'Sigorta - Muayene', defaultEn: 'Insurance & Inspection', targetEntity: 'compliance' },
