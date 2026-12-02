@@ -32,6 +32,7 @@ interface SidebarProps {
   managerRole?: string;
   logoUrl?: string;
   customCategories?: CustomCategory[];
+  hiddenRoutes?: string[];
   activeTrucksCount: number;
   totalTrucksCount: number;
   onLogout: () => void;
@@ -49,6 +50,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   managerRole,
   logoUrl,
   customCategories = [],
+  hiddenRoutes = [],
   activeTrucksCount,
   totalTrucksCount,
   onLogout,
@@ -56,6 +58,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const { lang, t } = useLanguage();
   const [transportOpen, setTransportOpen] = useState(true);
   const [partsOpen, setPartsOpen] = useState(true);
+  const isHidden = (routeKey: string) =>
+    routeKey !== 'dashboard' &&
+    routeKey !== 'data-hub' &&
+    routeKey !== 'settings' &&
+    hiddenRoutes.includes(routeKey);
 
   const isTransportActive = activeRoute.startsWith('transport-');
   const isPartsActive = activeRoute.startsWith('parts-');
@@ -190,58 +197,66 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* Ödemeler */}
-        <button
-          onClick={() => handleNav('payments')}
-          className={navItemClass(activeRoute === 'payments')}
-        >
-          <span className="flex items-center gap-3">
-            <CreditCard className="w-4 h-4 shrink-0" />
-            <span>{t.nav.payments}</span>
-          </span>
-        </button>
+        {!isHidden('payments') && (
+          <button
+            onClick={() => handleNav('payments')}
+            className={navItemClass(activeRoute === 'payments')}
+          >
+            <span className="flex items-center gap-3">
+              <CreditCard className="w-4 h-4 shrink-0" />
+              <span>{t.nav.payments}</span>
+            </span>
+          </button>
+        )}
 
         {/* Personel */}
-        <button
-          onClick={() => handleNav('personnel')}
-          className={navItemClass(activeRoute === 'personnel')}
-        >
-          <span className="flex items-center gap-3">
-            <Users className="w-4 h-4 shrink-0" />
-            <span>{t.nav.personnel}</span>
-          </span>
-        </button>
+        {!isHidden('personnel') && (
+          <button
+            onClick={() => handleNav('personnel')}
+            className={navItemClass(activeRoute === 'personnel')}
+          >
+            <span className="flex items-center gap-3">
+              <Users className="w-4 h-4 shrink-0" />
+              <span>{t.nav.personnel}</span>
+            </span>
+          </button>
+        )}
 
         {/* Sigorta - Muayene */}
-        <button
-          onClick={() => handleNav('insurance')}
-          className={navItemClass(activeRoute === 'insurance')}
-        >
-          <span className="flex items-center gap-3">
-            <ShieldCheck className="w-4 h-4 shrink-0" />
-            <span>{t.nav.insurance}</span>
-          </span>
-          {complianceWarningCount > 0 && (
-            <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 tabular-nums">
-              {complianceWarningCount}
+        {!isHidden('insurance') && (
+          <button
+            onClick={() => handleNav('insurance')}
+            className={navItemClass(activeRoute === 'insurance')}
+          >
+            <span className="flex items-center gap-3">
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span>{t.nav.insurance}</span>
             </span>
-          )}
-        </button>
+            {complianceWarningCount > 0 && (
+              <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 tabular-nums">
+                {complianceWarningCount}
+              </span>
+            )}
+          </button>
+        )}
 
         {/* SSK - Maliye */}
-        <button
-          onClick={() => handleNav('tax-sgk')}
-          className={navItemClass(activeRoute === 'tax-sgk')}
-        >
-          <span className="flex items-center gap-3">
-            <Landmark className="w-4 h-4 shrink-0" />
-            <span>{t.nav.taxSgk}</span>
-          </span>
-          {taxPendingCount > 0 && (
-            <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-white/10 text-slate-200 tabular-nums">
-              {taxPendingCount}
+        {!isHidden('tax-sgk') && (
+          <button
+            onClick={() => handleNav('tax-sgk')}
+            className={navItemClass(activeRoute === 'tax-sgk')}
+          >
+            <span className="flex items-center gap-3">
+              <Landmark className="w-4 h-4 shrink-0" />
+              <span>{t.nav.taxSgk}</span>
             </span>
-          )}
-        </button>
+            {taxPendingCount > 0 && (
+              <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-white/10 text-slate-200 tabular-nums">
+                {taxPendingCount}
+              </span>
+            )}
+          </button>
+        )}
 
         {/* DAF Parça (Expandable) */}
         <div className="pt-0.5">

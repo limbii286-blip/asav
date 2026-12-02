@@ -82,6 +82,26 @@ export interface AiConfig {
   enabled: boolean;
   geminiApiKey: string;
   model: string;
+  fullAuthority?: boolean;
+}
+
+export interface SiteAnnouncement {
+  text: string;
+  tone: 'info' | 'warning' | 'success' | 'danger';
+}
+
+export interface SiteConfig {
+  brandName?: string;
+  portalSubtitle?: string;
+  sidebarFooterTitle?: string;
+  announcement?: SiteAnnouncement | null;
+  hiddenRoutes?: string[];
+  dashboardTitles?: {
+    transportCardTitle?: string;
+    transportCardDesc?: string;
+    partsCardTitle?: string;
+    partsCardDesc?: string;
+  };
 }
 
 export interface CustomCategory {
@@ -236,6 +256,7 @@ export interface DashboardSnapshot {
   warningDaysThreshold: number;
   trioConfig?: TrioConfig;
   aiConfig?: AiConfig;
+  siteConfig?: SiteConfig;
   categoryLabels?: CategoryLabelOverrides;
   customCategories?: CustomCategory[];
   shipments: Shipment[];

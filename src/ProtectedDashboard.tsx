@@ -38,8 +38,9 @@ import { Modal } from './components/common/Modal';
 import { StatusBadge } from './components/common/StatusBadge';
 import { exportFullOperationsWorkbook } from './utils/excel';
 import { ImportEntityType } from './utils/excelImport';
+import type { DataAnalysisResult } from './utils/aiDataEngine';
 import { enrichVehicleTelemetry } from './utils/trioTelemetry';
-import { CheckCircle2, Lock, Trash2 } from 'lucide-react';
+import { CheckCircle2, Lock, Megaphone, Trash2, X } from 'lucide-react';
 
 const TrioTrackingView = lazy(() =>
   import('./views/TrioTrackingView').then((m) => ({ default: m.TrioTrackingView }))
@@ -65,6 +66,7 @@ const DEFAULT_AI_CONFIG: AiConfig = {
   enabled: false,
   geminiApiKey: '',
   model: 'gemini-3.5-flash-lite',
+  fullAuthority: true,
 };
 
 export function ProtectedDashboard() {
@@ -101,15 +103,27 @@ export function ProtectedDashboard() {
 
   const effectiveT = useMemo(() => {
     const overrides = snapshot?.categoryLabels;
-    if (!overrides || Object.keys(overrides).length === 0) return t;
+    const sc = snapshot?.siteConfig;
+    const dt = sc?.dashboardTitles;
+    if (!overrides && !sc) return t;
     return {
       ...t,
+      brandName: sc?.brandName || t.brandName,
+      portalSubtitle: sc?.portalSubtitle || t.portalSubtitle,
+      sidebarFooterTitle: sc?.sidebarFooterTitle || t.sidebarFooterTitle,
       nav: {
         ...t.nav,
-        ...overrides,
+        ...(overrides || {}),
+      },
+      dashboard: {
+        ...t.dashboard,
+        ...(dt?.transportCardTitle ? { transportCardTitle: dt.transportCardTitle } : {}),
+        ...(dt?.transportCardDesc ? { transportCardDesc: dt.transportCardDesc } : {}),
+        ...(dt?.partsCardTitle ? { partsCardTitle: dt.partsCardTitle } : {}),
+        ...(dt?.partsCardDesc ? { partsCardDesc: dt.partsCardDesc } : {}),
       },
     } as typeof t;
-  }, [t, snapshot?.categoryLabels]);
+  }, [t, snapshot?.categoryLabels, snapshot?.siteConfig]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -142,6 +156,7 @@ export function ProtectedDashboard() {
         ? {
             ...raw.aiConfig,
             model: 'gemini-3.5-flash-lite',
+            fullAuthority: raw.aiConfig.fullAuthority ?? true,
           }
         : undefined;
       const normalized: DashboardSnapshot = {
@@ -953,6 +968,201 @@ export function ProtectedDashboard() {
     );
   };
 
+  const handleClearAnnouncement = async () => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      siteConfig: {
+        ...(snapshotRef.current.siteConfig || {}),
+        announcement: null,
+      },
+    });
+    notify(lang === 'tr' ? 'Duyuru bandı kaldırıldı.' : 'Announcement dismissed.');
+  };
+
+  const handleRestoreSnapshot = async (prev: DashboardSnapshot) => {
+    await persistSnapshot(prev);
+    notify(lang === 'tr' ? 'Son AI değişikliği geri alındı.' : 'Last AI change reverted.');
+  };
+
+  const handleExecuteAiAction = async (
+    a: DataAnalysisResult
+  ): Promise<{ ok: boolean; createdCustomId?: string; prevSnapshot?: DashboardSnapshot }> => {
+    if (!snapshotRef.current) return { ok: false };
+    const prevSnapshot: DashboardSnapshot = JSON.parse(JSON.stringify(snapshotRef.current));
+    const current = snapshotRef.current;
+
+    const getCollectionKey = (tKey: ImportEntityType) => tKey;
+    const matchFieldVal = (
+      item: Record<string, unknown>,
+      matchField?: string,
+      matchValue?: string
+    ): boolean => {
+      if (!matchValue) return false;
+      const needle = matchValue.trim().toLocaleLowerCase('tr-TR');
+      if (matchField && item[matchField] !== undefined) {
+        return String(item[matchField]).toLocaleLowerCase('tr-TR').includes(needle);
+      }
+      return Object.values(item).some((v) =>
+        String(v ?? '').toLocaleLowerCase('tr-TR').includes(needle)
+      );
+    };
+
+    if (a.action === 'rename_category' && a.renameNavKey && a.renameNewLabel) {
+      await handleRenameCategory(a.renameNavKey, a.renameNewLabel);
+      return { ok: true, prevSnapshot };
+    }
+    if (a.action === 'rename_and_import' && a.renameNavKey && a.renameNewLabel) {
+      const nextLabels = {
+        ...(current.categoryLabels || {}),
+        [a.renameNavKey]: a.renameNewLabel.trim(),
+      };
+      const colKey = getCollectionKey(a.target);
+      const existingArr = (current[colKey] as unknown as Record<string, unknown>[]) || [];
+      const nextArr = a.mode === 'replace' ? a.items : [...a.items, ...existingArr];
+      await persistSnapshot({
+        ...current,
+        categoryLabels: nextLabels,
+        [colKey]: nextArr,
+      });
+      notify(
+        lang === 'tr'
+          ? `Kategori "${a.renameNewLabel}" olarak adlandırıldı ve ${a.items.length} kayıt eklendi.`
+          : `Category renamed to "${a.renameNewLabel}" and ${a.items.length} records added.`
+      );
+      return { ok: true, prevSnapshot };
+    }
+    if (a.action === 'create_custom_category' && a.customCategoryName) {
+      const createdCustomId = await handleCreateCustomCategory(
+        a.customCategoryName,
+        a.customColumns || [],
+        a.customRows || []
+      );
+      return { ok: true, createdCustomId, prevSnapshot };
+    }
+    if (a.action === 'append_custom_category' && a.customCategoryId) {
+      await handleAppendCustomCategory(
+        a.customCategoryId,
+        a.customColumns || [],
+        a.customRows || [],
+        a.mode
+      );
+      return { ok: true, createdCustomId: a.customCategoryId, prevSnapshot };
+    }
+    if (a.action === 'manage_custom_category' && a.customCategoryOp?.customCategoryId) {
+      const op = a.customCategoryOp;
+      const existing = current.customCategories || [];
+      if (op.operation === 'delete') {
+        await handleDeleteCustomCategory(op.customCategoryId);
+        return { ok: true, prevSnapshot };
+      }
+      const nextCats = existing.map((c) => {
+        if (c.id !== op.customCategoryId) return c;
+        return {
+          ...c,
+          ...(op.operation === 'rename' && op.newName ? { name: op.newName.trim() } : {}),
+          ...(op.operation === 'update_columns' && op.columns ? { columns: op.columns } : {}),
+          updatedAt: new Date().toISOString(),
+        };
+      });
+      await persistSnapshot({ ...current, customCategories: nextCats });
+      notify(lang === 'tr' ? 'Özel kategori AI tarafından güncellendi.' : 'Custom category updated by AI.');
+      return { ok: true, createdCustomId: op.customCategoryId, prevSnapshot };
+    }
+    if (a.action === 'update_records' && a.recordUpdates && a.recordUpdates.length > 0) {
+      const colKey = getCollectionKey(a.target);
+      const arr = ((current[colKey] as unknown as Record<string, unknown>[]) || []).slice();
+      let updatedCount = 0;
+      const nextArr = arr.map((item) => {
+        const matchedUpdate = a.recordUpdates!.find(
+          (u) =>
+            (u.id && String(item.id) === String(u.id)) ||
+            matchFieldVal(item, u.matchField, u.matchValue)
+        );
+        if (!matchedUpdate) return item;
+        updatedCount += 1;
+        return { ...item, ...matchedUpdate.patch, id: item.id };
+      });
+      await persistSnapshot({ ...current, [colKey]: nextArr });
+      notify(
+        lang === 'tr'
+          ? `${updatedCount} kayıt AI tarafından güncellendi.`
+          : `${updatedCount} records updated by AI.`
+      );
+      return { ok: true, prevSnapshot };
+    }
+    if (a.action === 'delete_records' && a.deleteSpec) {
+      const colKey = getCollectionKey(a.target);
+      const spec = a.deleteSpec;
+      const arr = (current[colKey] as unknown as Record<string, unknown>[]) || [];
+      const nextArr = spec.deleteAll
+        ? []
+        : arr.filter((item) => {
+            if (spec.ids && spec.ids.includes(String(item.id))) return false;
+            if (spec.matchValue && matchFieldVal(item, spec.matchField, spec.matchValue)) return false;
+            return true;
+          });
+      const removedCount = arr.length - nextArr.length;
+      await persistSnapshot({ ...current, [colKey]: nextArr });
+      notify(
+        lang === 'tr'
+          ? `${removedCount} kayıt AI tarafından silindi.`
+          : `${removedCount} records deleted by AI.`
+      );
+      return { ok: true, prevSnapshot };
+    }
+    if (a.action === 'update_profile' && a.profilePatch) {
+      const { warningDaysThreshold, ...companyPatch } = a.profilePatch;
+      const safeDays =
+        warningDaysThreshold !== undefined
+          ? Math.max(7, Math.min(45, Number(warningDaysThreshold) || 15))
+          : current.warningDaysThreshold;
+      if (warningDaysThreshold !== undefined) {
+        setWarningDaysDraft(safeDays);
+      }
+      await persistSnapshot({
+        ...current,
+        warningDaysThreshold: safeDays,
+        companyProfile: { ...current.companyProfile, ...companyPatch },
+      });
+      notify(lang === 'tr' ? 'Profil / eşik ayarları AI tarafından güncellendi.' : 'Profile updated by AI.');
+      return { ok: true, prevSnapshot };
+    }
+    if (a.action === 'update_site_settings' && a.siteConfigPatch) {
+      const { resetCategoryLabels, categoryLabelsPatch, hiddenRoutes, dashboardTitles, ...restSite } =
+        a.siteConfigPatch;
+      const protectedRoutes = new Set(['dashboard', 'data-hub', 'settings']);
+      const nextLabels = resetCategoryLabels
+        ? {}
+        : categoryLabelsPatch
+        ? { ...(current.categoryLabels || {}), ...categoryLabelsPatch }
+        : current.categoryLabels;
+      const currentSite = current.siteConfig || {};
+      const nextSiteConfig = {
+        ...currentSite,
+        ...restSite,
+        ...(hiddenRoutes
+          ? { hiddenRoutes: hiddenRoutes.filter((r) => !protectedRoutes.has(r)) }
+          : {}),
+        ...(dashboardTitles
+          ? { dashboardTitles: { ...(currentSite.dashboardTitles || {}), ...dashboardTitles } }
+          : {}),
+      };
+      await persistSnapshot({
+        ...current,
+        categoryLabels: nextLabels,
+        siteConfig: nextSiteConfig,
+      });
+      notify(lang === 'tr' ? 'Site ayarları AI tarafından güncellendi.' : 'Site settings updated by AI.');
+      return { ok: true, prevSnapshot };
+    }
+    if (a.items.length > 0) {
+      await handleCommitDataHubImport(a.target, a.items, a.mode);
+      return { ok: true, prevSnapshot };
+    }
+    return { ok: false };
+  };
+
   const handleExportFullExcel = () => {
     if (!snapshotRef.current) return;
     exportFullOperationsWorkbook(snapshotRef.current, lang);
@@ -992,6 +1202,7 @@ export function ProtectedDashboard() {
           managerRole={managerRole}
           logoUrl={logoUrl}
           customCategories={snapshot.customCategories || []}
+          hiddenRoutes={snapshot.siteConfig?.hiddenRoutes || []}
           activeTrucksCount={snapshot.vehicles.filter((v) => v.status === 'on_road').length}
           totalTrucksCount={snapshot.vehicles.length}
           onLogout={handleLogout}
@@ -1021,6 +1232,34 @@ export function ProtectedDashboard() {
           />
 
           <main className="flex-1 p-3.5 sm:p-6 pb-24 lg:pb-6 max-w-[1600px] w-full mx-auto">
+            {snapshot.siteConfig?.announcement?.text && (
+              <div
+                className={`mb-4 px-4 py-2.5 rounded-xl border flex items-center justify-between gap-3 text-xs font-semibold shadow-sm ${
+                  snapshot.siteConfig.announcement.tone === 'warning'
+                    ? 'bg-amber-50 border-amber-300 text-amber-900'
+                    : snapshot.siteConfig.announcement.tone === 'success'
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                    : snapshot.siteConfig.announcement.tone === 'danger'
+                    ? 'bg-red-50 border-red-300 text-red-900'
+                    : 'bg-blue-50 border-blue-300 text-[#0B2147]'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Megaphone className="w-4 h-4 shrink-0" />
+                  <span className="truncate sm:whitespace-normal">
+                    {snapshot.siteConfig.announcement.text}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleClearAnnouncement}
+                  aria-label="Duyuruyu kapat"
+                  className="p-1 rounded-md hover:bg-black/5 shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
             <div key={activeRoute} className="asav-view-enter">
             {activeRoute === 'dashboard' && (
               <DashboardView
@@ -1162,6 +1401,7 @@ export function ProtectedDashboard() {
                     taxSgk: snapshot.taxSgk.length,
                     parts: snapshot.parts.length,
                   }}
+                  snapshot={snapshot}
                   aiConfig={snapshot.aiConfig || DEFAULT_AI_CONFIG}
                   customCategories={snapshot.customCategories || []}
                   categoryLabels={snapshot.categoryLabels || {}}
@@ -1170,6 +1410,8 @@ export function ProtectedDashboard() {
                   onResetCategoryLabels={handleResetCategoryLabels}
                   onCreateCustomCategory={handleCreateCustomCategory}
                   onAppendCustomCategory={handleAppendCustomCategory}
+                  onExecuteAiAction={handleExecuteAiAction}
+                  onRestoreSnapshot={handleRestoreSnapshot}
                   onSaveAiConfig={handleSaveAiConfig}
                   onNavigate={setActiveRoute}
                 />

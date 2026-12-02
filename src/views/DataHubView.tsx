@@ -16,8 +16,16 @@ import {
   Tag,
   Table2,
   Wifi,
+  ShieldCheck,
+  Undo2,
 } from 'lucide-react';
-import { AiConfig, CategoryLabelOverrides, CustomCategory, NavRoute } from '../types';
+import {
+  AiConfig,
+  CategoryLabelOverrides,
+  CustomCategory,
+  DashboardSnapshot,
+  NavRoute,
+} from '../types';
 import { useLanguage } from '../i18n/translations';
 import { Modal } from '../components/common/Modal';
 import {
@@ -34,6 +42,7 @@ import {
 
 interface DataHubViewProps {
   counts: Record<ImportEntityType, number>;
+  snapshot?: DashboardSnapshot;
   aiConfig: AiConfig;
   customCategories: CustomCategory[];
   categoryLabels: CategoryLabelOverrides;
@@ -55,6 +64,10 @@ interface DataHubViewProps {
     rows: Array<Record<string, string>>,
     mode: 'append' | 'replace'
   ) => Promise<void>;
+  onExecuteAiAction?: (
+    analysis: DataAnalysisResult
+  ) => Promise<{ ok: boolean; createdCustomId?: string; prevSnapshot?: DashboardSnapshot }>;
+  onRestoreSnapshot?: (prev: DashboardSnapshot) => Promise<void>;
   onSaveAiConfig: (cfg: AiConfig) => Promise<void>;
   onNavigate: (route: NavRoute) => void;
 }
@@ -66,8 +79,11 @@ interface ChatMessage {
   fileName?: string;
   analysis?: DataAnalysisResult;
   committed?: boolean;
+  autoApplied?: boolean;
   committing?: boolean;
   createdCustomId?: string;
+  undoSnapshot?: DashboardSnapshot;
+  undone?: boolean;
 }
 
 const TARGET_ROUTES: Record<ImportEntityType, NavRoute> = {
@@ -82,6 +98,10 @@ const TARGET_ROUTES: Record<ImportEntityType, NavRoute> = {
 
 const QUICK_PROMPTS_TR = [
   {
+    label: 'Üst Duyuru Yayınla',
+    text: 'Üst duyuru ekle: Kasım ayı tüm araç muayene ve K1 belgeleri günceldir.',
+  },
+  {
     label: 'Kategoriyi Yeniden Adlandır',
     text: 'Aktif Seferler adını Kasım Ayı Seferleri yap',
   },
@@ -94,10 +114,6 @@ const QUICK_PROMPTS_TR = [
     text: "54 ABC 123 plakalı araç Ahmet Yılmaz ile Sakarya'dan İstanbul Ambarlı'ya 20 ton yedek parça taşıyor, navlun 35.000 TL yolda",
   },
   {
-    label: 'Filo Aracı Bakımda',
-    text: 'Bu araçların hepsini bakımda olarak ekle',
-  },
-  {
     label: 'Fatura / Ödeme Ekle',
     text: 'FT-2026-102 ABC Lojistik 125.000 TL navlun alacağı, vade 15.12.2026 bekliyor',
   },
@@ -105,6 +121,7 @@ const QUICK_PROMPTS_TR = [
 
 export const DataHubView: React.FC<DataHubViewProps> = ({
   counts,
+  snapshot,
   aiConfig,
   customCategories,
   categoryLabels,
@@ -113,9 +130,12 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
   onResetCategoryLabels,
   onCreateCustomCategory,
   onAppendCustomCategory,
+  onExecuteAiAction,
+  onRestoreSnapshot,
   onSaveAiConfig,
   onNavigate,
 }) => {
+  const fullAuthority = aiConfig.fullAuthority !== false;
   const { lang } = useLanguage();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
@@ -188,13 +208,38 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
         categoryLabels,
         history: messages.slice(-6).map((m) => ({ role: m.role, text: m.text })),
         counts,
+        snapshot,
       });
+
+      let committed = false;
+      let autoApplied = false;
+      let createdCustomId: string | undefined;
+      let undoSnapshot: DashboardSnapshot | undefined;
+
+      if (
+        fullAuthority &&
+        canCommitAnalysis(analysis) &&
+        !analysis.requiresConfirmation &&
+        onExecuteAiAction
+      ) {
+        const res = await onExecuteAiAction(analysis);
+        if (res.ok) {
+          committed = true;
+          autoApplied = true;
+          createdCustomId = res.createdCustomId;
+          undoSnapshot = res.prevSnapshot;
+        }
+      }
+
       const botMsg: ChatMessage = {
         id: `a-${Date.now()}`,
         role: 'assistant',
         text: lang === 'tr' ? analysis.summaryTr : analysis.summaryEn,
         analysis,
-        committed: false,
+        committed,
+        autoApplied,
+        createdCustomId,
+        undoSnapshot,
       };
       setMessages((prev) => [...prev, botMsg]);
     } catch {
@@ -236,8 +281,13 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
     setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, committing: true } : m)));
     try {
       let createdCustomId: string | undefined;
+      let undoSnapshot: DashboardSnapshot | undefined;
 
-      if (a.action === 'rename_category' && a.renameNavKey && a.renameNewLabel) {
+      if (onExecuteAiAction) {
+        const res = await onExecuteAiAction(a);
+        createdCustomId = res.createdCustomId;
+        undoSnapshot = res.prevSnapshot;
+      } else if (a.action === 'rename_category' && a.renameNavKey && a.renameNewLabel) {
         await onRenameCategory(a.renameNavKey, a.renameNewLabel);
       } else if (a.action === 'rename_and_import' && a.renameNavKey && a.renameNewLabel) {
         await onRenameCategory(a.renameNavKey, a.renameNewLabel);
@@ -264,12 +314,23 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
 
       setMessages((prev) =>
         prev.map((m) =>
-          m.id === msgId ? { ...m, committing: false, committed: true, createdCustomId } : m
+          m.id === msgId
+            ? { ...m, committing: false, committed: true, createdCustomId, undoSnapshot }
+            : m
         )
       );
     } catch {
       setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, committing: false } : m)));
     }
+  };
+
+  const handleUndoCard = async (msgId: string) => {
+    const targetMsg = messages.find((m) => m.id === msgId);
+    if (!targetMsg?.undoSnapshot || !onRestoreSnapshot) return;
+    await onRestoreSnapshot(targetMsg.undoSnapshot);
+    setMessages((prev) =>
+      prev.map((m) => (m.id === msgId ? { ...m, undone: true } : m))
+    );
   };
 
   const canCommitAnalysis = (a: DataAnalysisResult): boolean => {
@@ -284,6 +345,21 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
     }
     if (a.action === 'append_custom_category') {
       return Boolean(a.customCategoryId && a.customRows && a.customRows.length > 0);
+    }
+    if (a.action === 'update_records') {
+      return Boolean(a.recordUpdates && a.recordUpdates.length > 0);
+    }
+    if (a.action === 'delete_records') {
+      return Boolean(a.deleteSpec);
+    }
+    if (a.action === 'manage_custom_category') {
+      return Boolean(a.customCategoryOp?.customCategoryId);
+    }
+    if (a.action === 'update_profile') {
+      return Boolean(a.profilePatch);
+    }
+    if (a.action === 'update_site_settings') {
+      return Boolean(a.siteConfigPatch);
     }
     return a.items.length > 0;
   };
@@ -338,6 +414,35 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              onSaveAiConfig({
+                ...aiConfig,
+                model: 'gemini-3.5-flash-lite',
+                fullAuthority: !fullAuthority,
+              })
+            }
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border transition-colors ${
+              fullAuthority
+                ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200'
+                : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+            }`}
+            title={
+              lang === 'tr'
+                ? 'Açıkken AI site ve veri düzenlemelerini otomatik uygular (Geri Al ile).'
+                : 'When enabled, AI auto-applies site & data edits with 1-click Undo.'
+            }
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            {fullAuthority
+              ? lang === 'tr'
+                ? 'Tam Yetki Aktif (Otonom)'
+                : 'Full Authority (Auto)'
+              : lang === 'tr'
+              ? 'Onaylı Mod'
+              : 'Confirm Mode'}
+          </button>
           {Object.keys(categoryLabels).length > 0 && (
             <button
               type="button"
@@ -766,8 +871,28 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
                           <>
                             <span className="inline-flex items-center gap-1 text-emerald-700 font-bold text-[11px]">
                               <CheckCircle2 className="w-3.5 h-3.5" />
-                              {lang === 'tr' ? 'Uygulandı' : 'Applied'}
+                              {msg.undone
+                                ? lang === 'tr'
+                                  ? 'Geri Alındı'
+                                  : 'Reverted'
+                                : msg.autoApplied
+                                ? lang === 'tr'
+                                  ? 'Otomatik Uygulandı'
+                                  : 'Auto-Applied'
+                                : lang === 'tr'
+                                ? 'Uygulandı'
+                                : 'Applied'}
                             </span>
+                            {msg.undoSnapshot && !msg.undone && onRestoreSnapshot && (
+                              <button
+                                type="button"
+                                onClick={() => handleUndoCard(msg.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold"
+                              >
+                                <Undo2 className="w-3 h-3" />
+                                {lang === 'tr' ? 'Geri Al' : 'Undo'}
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => onNavigate(getModuleRoute(msg))}

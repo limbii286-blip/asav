@@ -1,9 +1,11 @@
 import {
   AiConfig,
   CategoryLabelOverrides,
+  CompanyProfile,
   ComplianceItem,
   ComplianceType,
   CustomCategory,
+  DashboardSnapshot,
   Language,
   PartCategory,
   PaymentCategory,
@@ -14,6 +16,7 @@ import {
   PersonnelRole,
   Shipment,
   ShipmentStatus,
+  SiteConfig,
   SparePart,
   TaxCategory,
   TaxSgkItem,
@@ -32,10 +35,15 @@ import {
 export type DataHubActionType =
   | 'chat'
   | 'import_standard'
+  | 'update_records'
+  | 'delete_records'
   | 'rename_category'
   | 'rename_and_import'
   | 'create_custom_category'
-  | 'append_custom_category';
+  | 'append_custom_category'
+  | 'manage_custom_category'
+  | 'update_profile'
+  | 'update_site_settings';
 
 export interface DataAnalysisResult {
   action: DataHubActionType;
@@ -55,6 +63,30 @@ export interface DataAnalysisResult {
   customCategoryName?: string;
   customColumns?: string[];
   customRows?: Array<Record<string, string>>;
+  recordUpdates?: Array<{
+    id?: string;
+    matchField?: string;
+    matchValue?: string;
+    patch: Record<string, unknown>;
+  }>;
+  deleteSpec?: {
+    ids?: string[];
+    matchField?: string;
+    matchValue?: string;
+    deleteAll?: boolean;
+  };
+  customCategoryOp?: {
+    operation: 'rename' | 'delete' | 'update_columns';
+    customCategoryId: string;
+    newName?: string;
+    columns?: string[];
+  };
+  profilePatch?: Partial<CompanyProfile> & { warningDaysThreshold?: number };
+  siteConfigPatch?: Partial<SiteConfig> & {
+    resetCategoryLabels?: boolean;
+    categoryLabelsPatch?: CategoryLabelOverrides;
+  };
+  requiresConfirmation?: boolean;
 }
 
 export const RENAMABLE_NAV_KEYS: Array<{
@@ -927,6 +959,7 @@ async function analyzeWithGemini(params: {
   categoryLabels: CategoryLabelOverrides;
   history?: Array<{ role: 'user' | 'assistant'; text: string }>;
   counts?: Record<ImportEntityType, number>;
+  snapshot?: DashboardSnapshot;
 }): Promise<{
   action: DataHubActionType;
   target?: ImportEntityType;
@@ -938,9 +971,15 @@ async function analyzeWithGemini(params: {
   customColumns?: string[];
   customRows?: Array<Record<string, string>>;
   items?: Record<string, unknown>[];
+  recordUpdates?: DataAnalysisResult['recordUpdates'];
+  deleteSpec?: DataAnalysisResult['deleteSpec'];
+  customCategoryOp?: DataAnalysisResult['customCategoryOp'];
+  profilePatch?: DataAnalysisResult['profilePatch'];
+  siteConfigPatch?: DataAnalysisResult['siteConfigPatch'];
   summaryTr: string;
 } | null> {
-  const { message, rawTable, aiConfig, customCategories, categoryLabels, history, counts } = params;
+  const { message, rawTable, aiConfig, customCategories, categoryLabels, history, counts, snapshot } =
+    params;
   const cleanKey = aiConfig.geminiApiKey.trim();
   const model = DEFAULT_GEMINI_MODEL;
 
@@ -952,14 +991,33 @@ async function analyzeWithGemini(params: {
     id: c.id,
     name: c.name,
     columns: c.columns,
+    rowCount: c.rows.length,
+    sampleRows: c.rows.slice(0, 20),
   }));
 
-  const systemPrompt = `Sen Ada Sakarya Ağır Vasıta (ASAV) operasyon portalının akıllı Türkçe AI asistanı ve veri yönlendiricisisin.
-Kullanıcının Türkçe mesajını, sohbet geçmişini, mevcut portal kayıt sayılarını ve varsa yüklenen Excel/CSV tablosunu analiz et.
+  const liveSnapshotContext = snapshot
+    ? {
+        companyProfile: snapshot.companyProfile,
+        warningDaysThreshold: snapshot.warningDaysThreshold,
+        siteConfig: snapshot.siteConfig || {},
+        categoryLabels: snapshot.categoryLabels || {},
+        shipments: snapshot.shipments.slice(0, 40),
+        vehicles: snapshot.vehicles.slice(0, 40),
+        payments: snapshot.payments.slice(0, 40),
+        personnel: snapshot.personnel.slice(0, 40),
+        compliance: snapshot.compliance.slice(0, 40),
+        taxSgk: snapshot.taxSgk.slice(0, 40),
+        parts: snapshot.parts.slice(0, 40),
+      }
+    : null;
+
+  const systemPrompt = `Sen Ada Sakarya Ağır Vasıta (ASAV) operasyon portalının TAM YETKİLİ yönetici AI asistanısın.
+Kullanıcının verdiği yetkiyle portalın verilerini okuyabilir, kayıt ekleyebilir/güncelleyebilir/silebilir, kategori adlarını ve özel kategorileri yönetebilir, firma/yönetici profilini, uyarı eşiklerini, portal başlıklarını, menü görünürlüğünü ve site geneli duyuru bandını doğrudan düzenleyebilirsin.
 
 Mevcut standart kategoriler (navKey): ${JSON.stringify(navSummary)}
 Mevcut kayıt sayıları: ${JSON.stringify(counts || {})}
 Mevcut özel kategoriler: ${JSON.stringify(customSummary)}
+Canlı portal durumu: ${JSON.stringify(liveSnapshotContext)}
 
 Standart kategori nesne şemaları (ALAN ADLARINA VE ENUM DEĞERLERİNE BİREBİR UY):
 - shipments: { id, plate, tractorModel, driverName, origin, destination, cargo, weightTons, progressPct, eta, departureTime, status: "in_transit"|"loading"|"customs"|"delayed"|"delivered", distanceKm, freightAmountTry, notes }
@@ -971,16 +1029,21 @@ Standart kategori nesne şemaları (ALAN ADLARINA VE ENUM DEĞERLERİNE BİREBİ
 - parts: { id, sku, nameTr, nameEn, category: "filter"|"brake"|"engine"|"drivetrain", compatibleModels, stock, minStock, unitPriceTry, binLocation, lastRestocked }
 
 TEK bir action seç:
-0. "chat": Kullanıcı sohbet ediyorsa, selam veriyorsa, soru soruyorsa, sistem/kategoriler/durum hakkında bilgi istiyorsa veya eklenecek yapılandırılmış veri/kategori komutu yoksa. Cevabını summaryTr alanına doğal, samimi ve yardımcı Türkçe ile yaz.
-1. "import_standard": Tablodan veya metinden çıkarılan kayıtları standart hedefe ("shipments" | "vehicles" | "payments" | "personnel" | "compliance" | "taxSgk" | "parts") ekle/değiştir (items dizisini doldur).
-2. "rename_category": Mevcut standart bir navKey adını renameNewLabel olarak değiştir.
-3. "rename_and_import": Hem navKey adını değiştir hem items içine kayıtları yerleştir.
-4. "create_custom_category": Yeni bir özel kategori oluştur (customCategoryName, customColumns, customRows).
-5. "append_custom_category": Mevcut customCategoryId içine satır ekle/değiştir (customRows).
+0. "chat": Sohbet, selamlaşma, bilgi verme veya canlı veriyi özetleme (düzenleme yoksa).
+1. "import_standard": Yeni kayıt ekle/değiştir (target + items).
+2. "update_records": Mevcut kayıtları güncelle (target + recordUpdates: [{ id?, matchField?, matchValue?, patch: {...} }]).
+3. "delete_records": Kayıt sil (target + deleteSpec: { ids?, matchField?, matchValue?, deleteAll? }).
+4. "rename_category": Standart menü kategorisinin adını değiştir (renameNavKey + renameNewLabel).
+5. "rename_and_import": Kategori adını değiştir ve içine kayıt ekle.
+6. "create_custom_category": Yeni özel kategori oluştur (customCategoryName, customColumns, customRows).
+7. "append_custom_category": Mevcut özel kategoriye satır ekle/değiştir (customCategoryId, customColumns, customRows).
+8. "manage_custom_category": Özel kategoriyi yeniden adlandır, sütunlarını güncelle veya sil (customCategoryOp: { operation: "rename"|"delete"|"update_columns", customCategoryId, newName?, columns? }).
+9. "update_profile": Firma profili, yönetici adı/unvanı veya uyarı eşiğini güncelle (profilePatch: { legalName?, taxOfficeId?, hubAddress?, transportLicense?, managerName?, managerRoleTr?, managerRoleEn?, warningDaysThreshold? }).
+10. "update_site_settings": Site geneli ayarları düzenle: duyuru bandı ekle/kaldır, portal alt başlığı/marka adı/dashboard kart başlıkları değiştir, kategori isimlerini sıfırla veya sol menü öğelerini gizle/göster (siteConfigPatch: { brandName?, portalSubtitle?, sidebarFooterTitle?, announcement?: { text, tone: "info"|"warning"|"success"|"danger" } | null, hiddenRoutes?: string[], dashboardTitles?: { transportCardTitle?, transportCardDesc?, partsCardTitle?, partsCardDesc? }, resetCategoryLabels?: boolean, categoryLabelsPatch?: Record<string, string> }).
 
 SADECE geçerli JSON döndür:
 {
-  "action": "chat|import_standard|rename_category|rename_and_import|create_custom_category|append_custom_category",
+  "action": "...",
   "target": "shipments|vehicles|payments|personnel|compliance|taxSgk|parts",
   "mode": "append|replace",
   "renameNavKey": "...",
@@ -988,9 +1051,14 @@ SADECE geçerli JSON döndür:
   "customCategoryId": "...",
   "customCategoryName": "...",
   "customColumns": ["..."],
-  "customRows": [ { "col": "val" } ],
+  "customRows": [],
   "items": [],
-  "summaryTr": "Kullanıcıya gösterilecek net ve samimi Türkçe yanıt"
+  "recordUpdates": [],
+  "deleteSpec": {},
+  "customCategoryOp": {},
+  "profilePatch": {},
+  "siteConfigPatch": {},
+  "summaryTr": "Kullanıcıya gösterilecek net Türkçe yanıt"
 }`;
 
   const recentHistory = (history || [])
@@ -1071,6 +1139,7 @@ export async function analyzeUploadAndChat(params: {
   categoryLabels?: CategoryLabelOverrides;
   history?: Array<{ role: 'user' | 'assistant'; text: string }>;
   counts?: Record<ImportEntityType, number>;
+  snapshot?: DashboardSnapshot;
 }): Promise<DataAnalysisResult> {
   const {
     message,
@@ -1080,6 +1149,7 @@ export async function analyzeUploadAndChat(params: {
     categoryLabels = {},
     history,
     counts,
+    snapshot,
   } = params;
   const rules = extractRulesFromTurkishText(message);
   const textTarget = detectEntityFromText(message);
@@ -1104,6 +1174,7 @@ export async function analyzeUploadAndChat(params: {
         categoryLabels,
         history,
         counts,
+        snapshot,
       });
       if (gem) {
         const finalAction = gem.action;
@@ -1120,6 +1191,85 @@ export async function analyzeUploadAndChat(params: {
             items: [],
             appliedRules: [],
             skippedRows: 0,
+          };
+        }
+        if (finalAction === 'update_records' && Array.isArray(gem.recordUpdates) && gem.recordUpdates.length > 0) {
+          return {
+            action: 'update_records',
+            target,
+            confidence: 'high',
+            mode: 'append',
+            engine: 'gemini-ai',
+            summaryTr: gem.summaryTr,
+            summaryEn: gem.summaryTr,
+            items: [],
+            appliedRules: [`${gem.recordUpdates.length} kayıt güncelleme`],
+            skippedRows: 0,
+            recordUpdates: gem.recordUpdates,
+          };
+        }
+        if (finalAction === 'delete_records' && gem.deleteSpec) {
+          const isBulkOrAll =
+            Boolean(gem.deleteSpec.deleteAll) || (gem.deleteSpec.ids && gem.deleteSpec.ids.length > 3);
+          return {
+            action: 'delete_records',
+            target,
+            confidence: 'high',
+            mode: 'append',
+            engine: 'gemini-ai',
+            summaryTr: gem.summaryTr,
+            summaryEn: gem.summaryTr,
+            items: [],
+            appliedRules: ['Kayıt Silme'],
+            skippedRows: 0,
+            deleteSpec: gem.deleteSpec,
+            requiresConfirmation: isBulkOrAll,
+          };
+        }
+        if (finalAction === 'manage_custom_category' && gem.customCategoryOp?.customCategoryId) {
+          return {
+            action: 'manage_custom_category',
+            target,
+            confidence: 'high',
+            mode: 'append',
+            engine: 'gemini-ai',
+            summaryTr: gem.summaryTr,
+            summaryEn: gem.summaryTr,
+            items: [],
+            appliedRules: [`Özel Kategori: ${gem.customCategoryOp.operation}`],
+            skippedRows: 0,
+            customCategoryOp: gem.customCategoryOp,
+            requiresConfirmation: gem.customCategoryOp.operation === 'delete',
+          };
+        }
+        if (finalAction === 'update_profile' && gem.profilePatch) {
+          return {
+            action: 'update_profile',
+            target: 'shipments',
+            confidence: 'high',
+            mode: 'append',
+            engine: 'gemini-ai',
+            summaryTr: gem.summaryTr,
+            summaryEn: gem.summaryTr,
+            items: [],
+            appliedRules: ['Profil / Ayar Güncelleme'],
+            skippedRows: 0,
+            profilePatch: gem.profilePatch,
+          };
+        }
+        if (finalAction === 'update_site_settings' && gem.siteConfigPatch) {
+          return {
+            action: 'update_site_settings',
+            target: 'shipments',
+            confidence: 'high',
+            mode: 'append',
+            engine: 'gemini-ai',
+            summaryTr: gem.summaryTr,
+            summaryEn: gem.summaryTr,
+            items: [],
+            appliedRules: ['Site Ayarı / Duyuru'],
+            skippedRows: 0,
+            siteConfigPatch: gem.siteConfigPatch,
           };
         }
         if (finalAction === 'create_custom_category' && gem.customCategoryName) {
@@ -1231,6 +1381,140 @@ export async function analyzeUploadAndChat(params: {
   }
 
   // Local Turkish Smart Engine
+  // 0. Full-authority local site/profile shortcuts (announcement, manager, threshold, subtitle, label reset)
+  const trimmedMsg = message.trim();
+  const clearBannerMatch =
+    /(?:duyuruyu|banner[ıi]|üst\s+duyuruyu)\s*(?:kaldır|sil|temizle|kapat)/i.test(trimmedMsg);
+  if (clearBannerMatch) {
+    return {
+      action: 'update_site_settings',
+      target: 'shipments',
+      confidence: 'high',
+      mode: 'append',
+      engine: 'local-tr',
+      summaryTr: 'Üst duyuru bandı kaldırılıyor.',
+      summaryEn: 'Removing top announcement banner.',
+      items: [],
+      appliedRules: ['Duyuru Kaldır'],
+      skippedRows: 0,
+      siteConfigPatch: { announcement: null },
+    };
+  }
+
+  const addBannerMatch = trimmedMsg.match(
+    /(?:üst\s+duyuru|duyuru|banner)\s*(?:ekle|yayınla|güncelle|yap)?\s*[:\-]\s*(.+)$/i
+  );
+  if (addBannerMatch && addBannerMatch[1]?.trim()) {
+    const bannerText = addBannerMatch[1].trim().replace(/^["']|["']$/g, '');
+    return {
+      action: 'update_site_settings',
+      target: 'shipments',
+      confidence: 'high',
+      mode: 'append',
+      engine: 'local-tr',
+      summaryTr: `Üst duyuru bandı güncellendi: "${bannerText}"`,
+      summaryEn: `Top announcement updated: "${bannerText}"`,
+      items: [],
+      appliedRules: ['Üst Duyuru Bandı'],
+      skippedRows: 0,
+      siteConfigPatch: { announcement: { text: bannerText, tone: 'info' } },
+    };
+  }
+
+  const mgrNameMatch = trimmedMsg.match(
+    /yönetici\s+ad[ıi]n[ıi]\s+["']?(.+?)["']?\s+(?:yap|olarak\s+değiştir|güncelle)$/i
+  );
+  if (mgrNameMatch && mgrNameMatch[1]?.trim()) {
+    const nextName = mgrNameMatch[1].trim();
+    return {
+      action: 'update_profile',
+      target: 'shipments',
+      confidence: 'high',
+      mode: 'append',
+      engine: 'local-tr',
+      summaryTr: `Yönetici adı "${nextName}" olarak güncellendi.`,
+      summaryEn: `Manager name updated to "${nextName}".`,
+      items: [],
+      appliedRules: ['Yönetici Adı'],
+      skippedRows: 0,
+      profilePatch: { managerName: nextName },
+    };
+  }
+
+  const mgrRoleMatch = trimmedMsg.match(
+    /yönetici\s+(?:unvan[ıi]n[ıi]|rolünü)\s+["']?(.+?)["']?\s+(?:yap|olarak\s+değiştir|güncelle)$/i
+  );
+  if (mgrRoleMatch && mgrRoleMatch[1]?.trim()) {
+    const nextRole = mgrRoleMatch[1].trim();
+    return {
+      action: 'update_profile',
+      target: 'shipments',
+      confidence: 'high',
+      mode: 'append',
+      engine: 'local-tr',
+      summaryTr: `Yönetici unvanı "${nextRole}" olarak güncellendi.`,
+      summaryEn: `Manager role updated to "${nextRole}".`,
+      items: [],
+      appliedRules: ['Yönetici Unvanı'],
+      skippedRows: 0,
+      profilePatch: { managerRoleTr: nextRole },
+    };
+  }
+
+  const thresholdMatch = trimmedMsg.match(/uyar[ıi]\s+eşiğini\s+(\d+)\s*gün\s*(?:yap|güncelle)?/i);
+  if (thresholdMatch) {
+    const days = Math.max(7, Math.min(45, Number(thresholdMatch[1]) || 15));
+    return {
+      action: 'update_profile',
+      target: 'shipments',
+      confidence: 'high',
+      mode: 'append',
+      engine: 'local-tr',
+      summaryTr: `Evrak/poliçe uyarı eşiği ${days} gün olarak güncellendi.`,
+      summaryEn: `Warning threshold updated to ${days} days.`,
+      items: [],
+      appliedRules: [`Uyarı Eşiği: ${days} gün`],
+      skippedRows: 0,
+      profilePatch: { warningDaysThreshold: days },
+    };
+  }
+
+  const subtitleMatch = trimmedMsg.match(
+    /(?:portal|site)\s+alt\s+başl[ıi]ğ[ıi]n[ıi]\s+["']?(.+?)["']?\s+(?:yap|olarak\s+değiştir|güncelle)$/i
+  );
+  if (subtitleMatch && subtitleMatch[1]?.trim()) {
+    const nextSub = subtitleMatch[1].trim();
+    return {
+      action: 'update_site_settings',
+      target: 'shipments',
+      confidence: 'high',
+      mode: 'append',
+      engine: 'local-tr',
+      summaryTr: `Portal alt başlığı "${nextSub}" olarak güncellendi.`,
+      summaryEn: `Portal subtitle updated to "${nextSub}".`,
+      items: [],
+      appliedRules: ['Portal Alt Başlığı'],
+      skippedRows: 0,
+      siteConfigPatch: { portalSubtitle: nextSub },
+    };
+  }
+
+  if (/kategori\s+isimlerini\s+(?:varsay[ıi]lana\s+)?s[ıi]f[ıi]rla/i.test(trimmedMsg)) {
+    return {
+      action: 'update_site_settings',
+      target: 'shipments',
+      confidence: 'high',
+      mode: 'append',
+      engine: 'local-tr',
+      summaryTr: 'Tüm kategori isimleri varsayılana sıfırlandı.',
+      summaryEn: 'All category names reset to default.',
+      items: [],
+      appliedRules: ['Kategori İsimleri Sıfırlandı'],
+      skippedRows: 0,
+      siteConfigPatch: { resetCategoryLabels: true },
+    };
+  }
+
   // 1. Create custom category intent
   if (createCustomName) {
     const cols = rawTable?.columns.length ? rawTable.columns : ['Açıklama', 'Tarih', 'Tutar'];
