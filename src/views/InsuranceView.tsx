@@ -15,7 +15,7 @@ import { formatTry, useLanguage } from '../i18n/translations';
 import { KpiCard } from '../components/common/KpiCard';
 import { Modal } from '../components/common/Modal';
 import { ExcelImportModal } from '../components/common/ExcelImportModal';
-import { exportSheetToExcel } from '../utils/excel';
+import { exportSheetToExcel, trComplianceType } from '../utils/excel';
 
 interface InsuranceViewProps {
   items: ComplianceItem[];
@@ -159,18 +159,18 @@ export const InsuranceView: React.FC<InsuranceViewProps> = ({
             <button
               onClick={() =>
                 exportSheetToExcel(
-                  'Sigorta Muayene',
+                  'Sigorta ve Muayene',
                   `ASAV-Sigorta-Muayene-${new Date().toISOString().slice(0, 10)}.xlsx`,
                   sorted.map((c) => ({
                     Plaka: c.plate,
-                    Model: c.vehicleModel,
-                    Tür: c.type,
+                    'Araç Modeli': c.vehicleModel,
+                    'Belge Türü': trComplianceType(c.type),
                     Kurum: c.provider,
                     'Poliçe No': c.policyNo,
                     'Bitiş Tarihi': c.expiryDate,
                     'Kalan Gün': c.daysRemaining,
                     'Tutar (₺)': c.annualCostTry,
-                    'Planlı': c.renewalScheduled ? 'Evet' : 'Hayır',
+                    'Yenileme Planlı': c.renewalScheduled ? 'Evet' : 'Hayır',
                   }))
                 )
               }

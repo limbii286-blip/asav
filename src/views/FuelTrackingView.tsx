@@ -251,7 +251,7 @@ export const FuelTrackingView: React.FC<FuelTrackingViewProps> = ({
                     ŞOFÖR: e.driver,
                     FİRMA: e.firm,
                     ROTA: e.route,
-                    'YAKIT TUTARI': e.fuelTry,
+                    'YAKIT TUTARI (₺)': e.fuelTry,
                     NOT: e.note,
                   }))
                 )
@@ -259,7 +259,7 @@ export const FuelTrackingView: React.FC<FuelTrackingViewProps> = ({
               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
-              Excel
+              Excel İndir (.xlsx)
             </button>
           </div>
         </div>

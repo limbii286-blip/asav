@@ -32,7 +32,12 @@ import { KpiCard } from '../components/common/KpiCard';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
 import { ExcelImportModal } from '../components/common/ExcelImportModal';
-import { exportSheetToExcel } from '../utils/excel';
+import {
+  exportSheetToExcel,
+  trPaymentCategory,
+  trPaymentDirection,
+  trPaymentStatus,
+} from '../utils/excel';
 
 interface PaymentsViewProps {
   payments: PaymentItem[];
@@ -277,11 +282,11 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
                   filtered.map((p) => ({
                     'Fatura No': p.invoiceNo,
                     Cari: p.counterparty,
-                    Kategori: p.category,
-                    Yön: p.direction === 'receivable' ? 'Alacak' : 'Ödeme',
-                    Vade: p.dueDate,
+                    Kategori: trPaymentCategory(p.category),
+                    Yön: trPaymentDirection(p.direction),
+                    'Vade Tarihi': p.dueDate,
                     'Tutar (₺)': p.amountTry,
-                    Durum: p.status,
+                    Durum: trPaymentStatus(p.status),
                   }))
                 )
               }

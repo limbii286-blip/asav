@@ -6,7 +6,7 @@ import { KpiCard } from '../components/common/KpiCard';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
 import { ExcelImportModal } from '../components/common/ExcelImportModal';
-import { exportSheetToExcel } from '../utils/excel';
+import { exportSheetToExcel, trTaxCategory, trTaxStatus } from '../utils/excel';
 
 interface TaxSgkViewProps {
   items: TaxSgkItem[];
@@ -142,15 +142,16 @@ export const TaxSgkView: React.FC<TaxSgkViewProps> = ({
             <button
               onClick={() =>
                 exportSheetToExcel(
-                  'SSK Maliye',
+                  'SSK ve Maliye',
                   `ASAV-SSK-Maliye-${new Date().toISOString().slice(0, 10)}.xlsx`,
                   items.map((x) => ({
                     Kod: x.code,
                     Açıklama: x.titleTr,
+                    Kategori: trTaxCategory(x.category),
                     Dönem: x.period,
                     Vade: x.dueDate,
                     'Tutar (₺)': x.amountTry,
-                    Durum: x.status,
+                    Durum: trTaxStatus(x.status),
                   }))
                 )
               }

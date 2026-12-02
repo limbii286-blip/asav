@@ -17,7 +17,7 @@ import { TrioConfig, Vehicle } from '../types';
 import { useLanguage } from '../i18n/translations';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
-import { exportSheetToExcel } from '../utils/excel';
+import { exportSheetToExcel, trIgnition, trVehicleStatus } from '../utils/excel';
 import { enrichVehicleTelemetry } from '../utils/trioTelemetry';
 import {
   DEFAULT_TRIO_BASE_URL,
@@ -165,11 +165,11 @@ export const TrioTrackingView: React.FC<TrioTrackingViewProps> = ({
       `ASAV-Trio-Arac-Takip-${new Date().toISOString().slice(0, 10)}.xlsx`,
       filtered.map((v) => ({
         Plaka: v.plate,
-        Model: v.model,
+        'Araç Modeli': v.model,
         Şoför: v.driverName,
-        Durum: v.status,
+        Durum: trVehicleStatus(v.status),
         'Hız (km/sa)': v.speedKmh ?? 0,
-        Kontak: v.ignition ?? 'off',
+        Kontak: trIgnition(v.ignition),
         'Yakıt (%)': v.fuelLevelPct ?? 0,
         Kilometre: v.odometerKm,
         Enlem: v.lat ?? '',
@@ -366,15 +366,15 @@ export const TrioTrackingView: React.FC<TrioTrackingViewProps> = ({
               className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
             >
               <option value="demo">
-                {lang === 'tr' ? 'Demo / Simülasyon Telemetri' : 'Demo / Simulated Telemetry'}
+                Demo / Simülasyon Modu
               </option>
               <option value="live">
-                {lang === 'tr' ? 'Canlı Trio Mobil REST API' : 'Live Trio Mobil REST API'}
+                Canlı Trio Mobil Bağlantısı
               </option>
             </select>
           </div>
           <div>
-            <label className="block font-bold text-slate-700 mb-1">Trio API Base URL</label>
+            <label className="block font-bold text-slate-700 mb-1">Trio API Adresi</label>
             <input
               type="url"
               value={cfgForm.apiBaseUrl}
@@ -423,7 +423,7 @@ export const TrioTrackingView: React.FC<TrioTrackingViewProps> = ({
           </div>
           <div>
             <label className="block font-bold text-slate-700 mb-1">
-              veya Hazır Authorization Token (UUID)
+              veya Hazır Yetkilendirme Anahtarı (Token)
             </label>
             <input
               type="password"
@@ -436,7 +436,7 @@ export const TrioTrackingView: React.FC<TrioTrackingViewProps> = ({
                   mode: val.trim() ? 'live' : cfgForm.mode,
                 });
               }}
-              placeholder="Trio /auth ile otomatik alınır veya buraya yapıştırın"
+              placeholder="Trio girişi ile otomatik alınır veya buraya yapıştırın"
               className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
             />
           </div>

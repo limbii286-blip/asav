@@ -18,7 +18,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSaveWarningDays,
   onSaveProfile,
 }) => {
-  const { lang, setLang, t } = useLanguage();
+  const { lang, t } = useLanguage();
   const [profile, setProfile] = useState<CompanyProfile>(snapshot.companyProfile);
 
   useEffect(() => {
@@ -36,7 +36,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `asav-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `ASAV-Sistem-Yedegi-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -128,7 +128,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
           <div>
             <label className="block text-slate-500 font-semibold mb-1">
-              {lang === 'tr' ? 'Ünvan (TR)' : 'Title (EN)'}
+              Ünvan
             </label>
             <input
               type="text"
@@ -203,26 +203,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => setLang('tr')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold border ${
-              lang === 'tr'
-                ? 'bg-[#0B2147] text-white border-[#0B2147]'
-                : 'bg-white text-slate-700 border-slate-300'
-            }`}
-          >
-            Türkçe (TR)
-          </button>
-          <button
-            onClick={() => setLang('en')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold border ${
-              lang === 'en'
-                ? 'bg-[#0B2147] text-white border-[#0B2147]'
-                : 'bg-white text-slate-700 border-slate-300'
-            }`}
-          >
-            English (EN)
-          </button>
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-[#0B2147] text-white border border-[#0B2147]">
+            Türkçe (TR) · Türk Lirası (₺) — Aktif
+          </div>
         </div>
       </div>
 

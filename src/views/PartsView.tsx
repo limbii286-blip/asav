@@ -26,7 +26,7 @@ import { formatTry, useLanguage } from '../i18n/translations';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
 import { ExcelImportModal } from '../components/common/ExcelImportModal';
-import { exportSheetToExcel } from '../utils/excel';
+import { exportSheetToExcel, trPartCategory } from '../utils/excel';
 
 interface PartsViewProps {
   activeSubRoute: 'parts-filters' | 'parts-mechanical' | 'parts-requests';
@@ -207,12 +207,12 @@ export const PartsView: React.FC<PartsViewProps> = ({
           <button
             onClick={() =>
               exportSheetToExcel(
-                'DAF Parca',
+                'DAF Yedek Parça',
                 `ASAV-DAF-Parca-${new Date().toISOString().slice(0, 10)}.xlsx`,
                 visibleParts.map((p) => ({
-                  'DAF Kodu': p.sku,
+                  'DAF Parça Kodu': p.sku,
                   'Parça Adı': p.nameTr,
-                  Kategori: p.category,
+                  Kategori: trPartCategory(p.category),
                   'Uyumlu Seri': p.compatibleModels,
                   Raf: p.binLocation,
                   Stok: p.stock,

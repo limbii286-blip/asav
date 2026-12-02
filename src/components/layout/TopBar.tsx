@@ -90,7 +90,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onExportFullExcel,
   onLogout,
 }) => {
-  const { lang, setLang, t } = useLanguage();
+  const { lang, t } = useLanguage();
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -591,7 +591,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           onClick={onOpenMobileMenu}
           className="lg:hidden p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white active:scale-95 transition-transform shrink-0"
-          aria-label="Open menu"
+          aria-label="Menüyü aç"
         >
           <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
         </button>
@@ -671,30 +671,6 @@ export const TopBar: React.FC<TopBarProps> = ({
           <FileSpreadsheet className="w-3.5 h-3.5" />
           <span className="hidden lg:inline">{t.excelReport}</span>
         </button>
-
-        {/* TR | EN Language Switcher */}
-        <div
-          className="flex items-center bg-[#06132B] rounded-lg p-0.5 border border-white/15"
-          role="group"
-          aria-label="Language toggle"
-        >
-          <button
-            onClick={() => setLang('tr')}
-            className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-colors ${
-              lang === 'tr' ? 'bg-[#C41E3A] text-white' : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            TR
-          </button>
-          <button
-            onClick={() => setLang('en')}
-            className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-colors ${
-              lang === 'en' ? 'bg-[#C41E3A] text-white' : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            EN
-          </button>
-        </div>
 
         {/* Notifications Bell */}
         <div className="relative" ref={notifRef}>

@@ -3,6 +3,7 @@ import { Upload, FileSpreadsheet, Download, CheckCircle2, AlertTriangle } from '
 import { Modal } from './Modal';
 import { PartCategory } from '../../types';
 import { useLanguage } from '../../i18n/translations';
+import { trAnyEnumLabel } from '../../utils/excel';
 import {
   downloadImportTemplate,
   ENTITY_COLUMNS,
@@ -40,7 +41,7 @@ export function ExcelImportModal({
   const [preview, setPreview] = useState<ImportPreviewResult | null>(null);
 
   const spec = ENTITY_COLUMNS[entity];
-  const expectedHeaders = lang === 'tr' ? spec.headersTr : spec.headersEn;
+  const expectedHeaders = spec.headersTr;
 
   const resetAndClose = () => {
     setDragging(false);
@@ -167,9 +168,7 @@ export function ExcelImportModal({
               ? lang === 'tr'
                 ? 'Dosya okunuyor ve sütunlar eşleştiriliyor...'
                 : 'Parsing file and matching columns...'
-              : lang === 'tr'
-              ? 'Türkçe / İngilizce başlıklar otomatik algılanır'
-              : 'Turkish & English headers auto-detected'}
+              : 'Türkçe başlıklar ve ASAV Excel çıktıları otomatik algılanır'}
           </p>
         </div>
 
@@ -255,7 +254,7 @@ export function ExcelImportModal({
                     <tr className="bg-slate-50/60 border-b border-slate-200 text-slate-500">
                       {spec.previewCols.map((col) => (
                         <th key={col.key} className="py-2 px-2.5 font-bold whitespace-nowrap">
-                          {lang === 'tr' ? col.labelTr : col.labelEn}
+                          {col.labelTr}
                         </th>
                       ))}
                     </tr>
@@ -265,7 +264,7 @@ export function ExcelImportModal({
                       <tr key={idx}>
                         {spec.previewCols.map((col) => (
                           <td key={col.key} className="py-2 px-2.5 text-slate-800 whitespace-nowrap">
-                            {String(row[col.key] ?? '—') || '—'}
+                            {trAnyEnumLabel(row[col.key])}
                           </td>
                         ))}
                       </tr>

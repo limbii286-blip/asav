@@ -40,7 +40,7 @@ export function App() {
   const [authReady, setAuthReady] = useState(false);
   const [authorized, setAuthorized] = useState(false);
 
-  const [lang, setLang] = useState<Lang>('tr');
+  const lang: Lang = 'tr';
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -132,33 +132,6 @@ export function App() {
 
   return (
     <div className="min-h-[100dvh] bg-gradient-to-br from-[#061228] via-[#0B2147] to-[#071633] flex flex-col items-center justify-center p-4">
-      <div className="fixed top-5 right-5 flex items-center bg-[#06132B] rounded-lg p-0.5 border border-white/15 shadow-lg">
-        <button
-          type="button"
-          onClick={() => {
-            setLang('tr');
-            document.documentElement.lang = 'tr';
-          }}
-          className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-colors ${
-            lang === 'tr' ? 'bg-[#C41E3A] text-white' : 'text-slate-300 hover:text-white'
-          }`}
-        >
-          TR
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setLang('en');
-            document.documentElement.lang = 'en';
-          }}
-          className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-colors ${
-            lang === 'en' ? 'bg-[#C41E3A] text-white' : 'text-slate-300 hover:text-white'
-          }`}
-        >
-          EN
-        </button>
-      </div>
-
       <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200/20 overflow-hidden">
         <div className="h-1.5 bg-gradient-to-r from-[#0B2147] via-[#A81B33] to-[#0B2147]" />
         <div className="p-7 sm:p-8">

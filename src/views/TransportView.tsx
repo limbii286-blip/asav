@@ -14,7 +14,7 @@ import { formatTry, useLanguage } from '../i18n/translations';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
 import { ExcelImportModal } from '../components/common/ExcelImportModal';
-import { exportSheetToExcel } from '../utils/excel';
+import { exportSheetToExcel, trShipmentStatus, trVehicleStatus } from '../utils/excel';
 
 interface TransportViewProps {
   activeSubRoute: 'transport-shipments' | 'transport-fleet' | 'transport-routes';
@@ -344,17 +344,17 @@ export const TransportView: React.FC<TransportViewProps> = ({
                         'DORSE PLAKA': tr.trailerPlate,
                         ŞOFÖR: tr.driver,
                         'NAKLİYE FİRMASI': tr.firm,
-                        'FATURA TUTARI': tr.invoiceAmount,
+                        'FATURA TUTARI (₺)': tr.invoiceAmount,
                         'FATURA NO': tr.invoiceNo,
                         'PLANLANAN ÖDEME': tr.plannedPayDate,
-                        'ÖDEME DURUMU': tr.paymentStatus,
-                        HGS: tr.hgs,
-                        KOMİSYON: tr.commission,
-                        HARCIRAH: tr.allowance,
-                        YAKIT: tr.fuel,
-                        'DİĞER MASRAF': tr.otherExpense,
-                        'TOPLAM GİDER': exp,
-                        'NET SEFER TUTARI': tr.invoiceAmount - exp,
+                        'ÖDEME DURUMU': tr.paymentStatus === 'ÖDENDİ' ? 'Ödendi' : 'Bekliyor',
+                        'HGS (₺)': tr.hgs,
+                        'KOMİSYON (₺)': tr.commission,
+                        'HARCIRAH (₺)': tr.allowance,
+                        'YAKIT (₺)': tr.fuel,
+                        'DİĞER MASRAF (₺)': tr.otherExpense,
+                        'TOPLAM GİDER (₺)': exp,
+                        'NET SEFER TUTARI (₺)': tr.invoiceAmount - exp,
                         'HİZMET ROTASI': tr.route,
                         'İLETİŞİM NO': tr.phone,
                         'AÇIKLAMA / NOT': tr.note,
@@ -368,9 +368,9 @@ export const TransportView: React.FC<TransportViewProps> = ({
                     filteredVehicles.map((v) => ({
                       Plaka: v.plate,
                       Dorse: v.trailerPlate,
-                      Model: v.model,
+                      'Araç Modeli': v.model,
                       Şoför: v.driverName,
-                      Durum: v.status,
+                      Durum: trVehicleStatus(v.status),
                       Konum: v.currentLocation,
                     }))
                   );
@@ -389,7 +389,7 @@ export const TransportView: React.FC<TransportViewProps> = ({
                     'Tonaj (t)': s.weightTons,
                     'İlerleme (%)': s.progressPct,
                     'Navlun (₺)': s.freightAmountTry,
-                    Durum: s.status,
+                    Durum: trShipmentStatus(s.status),
                   }))
                 );
               }

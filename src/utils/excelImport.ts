@@ -1,3 +1,4 @@
+import { exportSheetToExcel, extractSmartSheetRows, loadStyledXlsx } from './excel';
 import {
   ComplianceItem,
   ComplianceType,
@@ -336,17 +337,14 @@ export async function parseImportFile(
   entity: ImportEntityType,
   defaultPartCategory: PartCategory = 'filter'
 ): Promise<ImportPreviewResult> {
-  const XLSX = await import('xlsx');
+  const XLSX = await loadStyledXlsx();
   const buffer = await file.arrayBuffer();
   const wb = XLSX.read(buffer, { type: 'array', cellDates: false });
   const firstSheet = wb.SheetNames[0];
   if (!firstSheet) {
     return { items: [], totalRows: 0, skippedRows: 0, detectedHeaders: [] };
   }
-  const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[firstSheet], {
-    defval: '',
-    raw: false,
-  });
+  const rawRows = extractSmartSheetRows(XLSX, wb.Sheets[firstSheet]);
 
   const detectedHeaders = rawRows.length > 0 ? Object.keys(rawRows[0]) : [];
   const items: Record<string, unknown>[] = [];
@@ -544,16 +542,115 @@ export async function parseImportFile(
   };
 }
 
+const TEMPLATE_EXAMPLES: Record<ImportEntityType, { title: string; row: Record<string, unknown> }> = {
+  shipments: {
+    title: 'Aktif Seferler Yükleme Şablonu',
+    row: {
+      Plaka: '54 AOE 977',
+      Şoför: 'Hamit Bayrak',
+      Çıkış: 'Sakarya',
+      Varış: 'İstanbul Ambarlı',
+      Yük: 'Otomotiv Parçası',
+      'Tonaj (t)': 22,
+      'Navlun (₺)': 35000,
+      'Mesafe (km)': 165,
+      Durum: 'Yolda',
+      'Tahmini Varış': '18:30',
+      Not: 'Örnek sefer kaydı',
+    },
+  },
+  vehicles: {
+    title: 'Filo Araçları Yükleme Şablonu',
+    row: {
+      Plaka: '54 AOE 977',
+      Dorse: '54 ACY 854',
+      Model: 'DAF XF 480',
+      Yıl: 2023,
+      Şoför: 'Hamit Bayrak',
+      Durum: 'Seferde',
+      Kilometre: 248500,
+      'Sonraki Bakım': 270000,
+      'Ort. Yakıt': 31.5,
+      Konum: 'Sakarya - Gebze',
+      Güzergâh: 'Sakarya → İstanbul',
+    },
+  },
+  payments: {
+    title: 'Ödemeler ve Cari Yükleme Şablonu',
+    row: {
+      'Fatura No': 'FT-2026-001',
+      Cari: 'Örnek Lojistik A.Ş.',
+      Kategori: 'Navlun Geliri',
+      Yön: 'Alacak (+)',
+      Vade: '15.12.2026',
+      'Tutar (₺)': 45000,
+      Durum: 'Bekliyor',
+    },
+  },
+  personnel: {
+    title: 'Personel Yükleme Şablonu',
+    row: {
+      'Ad Soyad': 'Ahmet Yılmaz',
+      Görev: 'Uzun Yol Şoförü',
+      Telefon: '0532 000 00 00',
+      'Zimmetli Araç': '54 AOE 977',
+      'Haftalık Takograf (sa)': 38,
+      SRC: '12.10.2028',
+      Psikoteknik: '12.10.2028',
+      Durum: 'Göreve Hazır',
+    },
+  },
+  compliance: {
+    title: 'Sigorta ve Muayene Yükleme Şablonu',
+    row: {
+      Plaka: '54 AOE 977',
+      Model: 'DAF XF 480',
+      'Belge Türü': 'TÜVTÜRK Muayene',
+      Kurum: 'TÜVTÜRK Sakarya',
+      'Poliçe No': 'MUY-2026-101',
+      'Bitiş Tarihi': '25.12.2026',
+      'Kalan Gün': 23,
+      'Tutar (₺)': 4250,
+      Planlı: 'Evet',
+    },
+  },
+  taxSgk: {
+    title: 'SSK ve Maliye Yükleme Şablonu',
+    row: {
+      Kod: 'SGK-2026-11',
+      Açıklama: 'Kasım 2026 SGK Prim Tahakkuku',
+      Kategori: 'SGK',
+      Dönem: '2026-11',
+      Vade: '30.12.2026',
+      'Kalan Gün': 28,
+      'Tutar (₺)': 82500,
+      Durum: 'Hazırlanıyor',
+    },
+  },
+  parts: {
+    title: 'DAF Yedek Parça Yükleme Şablonu',
+    row: {
+      'DAF Kodu': 'DAF-192837',
+      'Parça Adı': 'DAF XF Euro 6 Yağ Filtre Seti',
+      Kategori: 'Filtre Grubu',
+      'Uyumlu Seri': 'DAF XF / XG 480',
+      Raf: 'A-12',
+      Stok: 8,
+      'Min Stok': 3,
+      'Birim Fiyat (₺)': 2450,
+    },
+  },
+};
+
 export async function downloadImportTemplate(
   entity: ImportEntityType,
-  lang: Language
+  _lang: Language = 'tr'
 ): Promise<void> {
-  const XLSX = await import('xlsx');
   const spec = ENTITY_COLUMNS[entity];
-  const headers = lang === 'tr' ? spec.headersTr : spec.headersEn;
-  const ws = XLSX.utils.aoa_to_sheet([headers]);
-  ws['!cols'] = headers.map((h) => ({ wch: Math.max(16, h.length + 4) }));
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Sablon');
-  XLSX.writeFile(wb, spec.templateFileName);
+  const tpl = TEMPLATE_EXAMPLES[entity];
+  await exportSheetToExcel('Şablon', spec.templateFileName, [tpl.row], {
+    title: tpl.title,
+    isTemplate: true,
+    showTotals: false,
+  });
 }

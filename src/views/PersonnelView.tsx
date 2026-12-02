@@ -6,7 +6,7 @@ import { KpiCard } from '../components/common/KpiCard';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
 import { ExcelImportModal } from '../components/common/ExcelImportModal';
-import { exportSheetToExcel } from '../utils/excel';
+import { exportSheetToExcel, trPersonnelRole, trPersonnelStatus } from '../utils/excel';
 
 interface PersonnelViewProps {
   personnel: Personnel[];
@@ -147,13 +147,13 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
                   `ASAV-Personel-${new Date().toISOString().slice(0, 10)}.xlsx`,
                   filtered.map((p) => ({
                     'Ad Soyad': p.name,
-                    Görev: p.role,
+                    Görev: trPersonnelRole(p.role),
                     Telefon: p.phone,
                     'Zimmetli Araç': p.assignedPlate,
                     'Haftalık Takograf (sa)': p.weeklyDriveHours,
                     SRC: p.srcExpiry,
                     Psikoteknik: p.psikoteknikExpiry,
-                    Durum: p.status,
+                    Durum: trPersonnelStatus(p.status),
                   }))
                 )
               }

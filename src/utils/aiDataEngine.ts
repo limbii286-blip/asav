@@ -1060,7 +1060,7 @@ SADECE geçerli JSON döndür:
   "customCategoryOp": {},
   "profilePatch": {},
   "siteConfigPatch": {},
-  "summaryTr": "Kullanıcıya gösterilecek net Türkçe yanıt"
+  "summaryTr": "Kullanıcıya gösterilecek net, doğal ve %100 Türkçe yanıt (oluşturulan/güncellenen tüm görünen başlıklar ve metinler de Türkçe olmalıdır)"
 }`;
 
   const recentHistory = (history || [])

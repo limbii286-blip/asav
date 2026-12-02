@@ -1039,17 +1039,17 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
           </label>
 
           <div>
-            <label className="block font-bold text-slate-700 mb-1">Model</label>
+            <label className="block font-bold text-slate-700 mb-1">Yapay Zekâ Modeli</label>
             <div className="w-full border border-slate-200 rounded-lg px-3 py-2 font-semibold bg-slate-50 text-[#0B2147] flex items-center justify-between">
               <span>gemini-3.5-flash-lite</span>
               <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold">
-                {lang === 'tr' ? 'Sabit · Hızlı & Güncel' : 'Locked · Fast'}
+                Sabit · Hızlı & Güncel
               </span>
             </div>
           </div>
 
           <div>
-            <label className="block font-bold text-slate-700 mb-1">Gemini API Key</label>
+            <label className="block font-bold text-slate-700 mb-1">Gemini API Anahtarı</label>
             <input
               type="password"
               value={cfgForm.geminiApiKey}

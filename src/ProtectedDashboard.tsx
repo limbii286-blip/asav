@@ -89,7 +89,8 @@ const DEFAULT_AI_CONFIG: AiConfig = {
 };
 
 export function ProtectedDashboard() {
-  const [lang, setLang] = useState<Language>('tr');
+  const lang: Language = 'tr';
+  const setLang = () => {};
   const [activeRoute, setActiveRoute] = useState<NavRoute>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
