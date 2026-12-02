@@ -43,12 +43,12 @@ export const KpiCard: React.FC<KpiCardProps> = ({
     <div className="relative bg-white rounded-xl border border-slate-200/90 shadow-sm p-3.5 sm:p-5 overflow-hidden hover:shadow-md transition-shadow">
       <div className={`absolute top-0 left-0 right-0 h-1 ${styles.bar}`} />
       <div className="flex items-start justify-between gap-2 sm:gap-3">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 leading-snug">
             {title}
           </p>
           <div className="mt-1 sm:mt-1.5 flex items-baseline gap-1.5 sm:gap-2 flex-wrap">
-            <span className="text-lg sm:text-2xl font-extrabold text-slate-900 tabular-nums tracking-tight">
+            <span className="text-base sm:text-xl font-extrabold text-slate-900 tabular-nums tracking-tight break-words">
               {value}
             </span>
             {trend && (

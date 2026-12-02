@@ -656,7 +656,7 @@ export const MonthlyFleetView: React.FC<MonthlyFleetViewProps> = ({
       {/* TAB 1: YÖNETİM ÖZETİ */}
       {activeTab === 'summary' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
             <KpiCard
               title="FİLO TOPLAM SEFER"
               value={`${fleetTotals.tripCount}`}
@@ -840,7 +840,7 @@ export const MonthlyFleetView: React.FC<MonthlyFleetViewProps> = ({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
                   <KpiCard title="TOPLAM SEFER" value={`${st.tripCount}`} subtitle="Araç sefer adedi" icon={Truck} accent="navy" />
                   <KpiCard title="TOPLAM FATURA" value={formatTry(st.totalInvoice)} subtitle="Fatura toplamı" icon={BarChart3} accent="navy" />
                   <KpiCard title="TAHSİL EDİLEN" value={formatTry(st.collected)} subtitle="Ödenen faturalar" icon={CheckCircle2} accent="emerald" />

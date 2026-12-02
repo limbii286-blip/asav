@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Truck, Map, PackageCheck, Plus, Search, MapPin, Gauge, Pencil, Trash2, Radio, FileSpreadsheet, Upload } from 'lucide-react';
+import { Truck, Map, PackageCheck, Plus, Search, MapPin, Gauge, Pencil, Trash2, Radio, FileSpreadsheet, Upload, Calendar } from 'lucide-react';
 import {
+  MonthlyTripRow,
+  MonthlyVehicleSheet,
   NavRoute,
   RouteCorridor,
   Shipment,
@@ -20,6 +22,8 @@ interface TransportViewProps {
   shipments: Shipment[];
   vehicles: Vehicle[];
   corridors: RouteCorridor[];
+  monthlySheets?: MonthlyVehicleSheet[];
+  onUpdateMonthlySheets?: (next: MonthlyVehicleSheet[]) => Promise<void>;
   onSelectShipment: (shipment: Shipment) => void;
   onOpenNewShipment: () => void;
   onCreateVehicle: (payload: Omit<Vehicle, 'id'>) => void;
@@ -27,6 +31,50 @@ interface TransportViewProps {
   onDeleteVehicle: (id: string) => void;
   onImportShipments: (items: Shipment[], mode: 'append' | 'replace') => Promise<void>;
   onImportVehicles: (items: Vehicle[], mode: 'append' | 'replace') => Promise<void>;
+}
+
+const MONTHS_2026: Array<{ key: string; label: string }> = [
+  { key: '2026-01', label: 'Ocak 2026' },
+  { key: '2026-02', label: 'Şubat 2026' },
+  { key: '2026-03', label: 'Mart 2026' },
+  { key: '2026-04', label: 'Nisan 2026' },
+  { key: '2026-05', label: 'Mayıs 2026' },
+  { key: '2026-06', label: 'Haziran 2026' },
+  { key: '2026-07', label: 'Temmuz 2026' },
+  { key: '2026-08', label: 'Ağustos 2026' },
+  { key: '2026-09', label: 'Eylül 2026' },
+  { key: '2026-10', label: 'Ekim 2026' },
+  { key: '2026-11', label: 'Kasım 2026' },
+  { key: '2026-12', label: 'Aralık 2026' },
+];
+
+const TODAY_REF = new Date('2026-12-02T00:00:00Z');
+
+function calcTripExp(t: MonthlyTripRow): number {
+  return (t.hgs || 0) + (t.commission || 0) + (t.allowance || 0) + (t.fuel || 0) + (t.otherExpense || 0);
+}
+
+function getDueBadge(t: MonthlyTripRow): { label: string; isOverdue: boolean; cls: string } {
+  if (t.paymentStatus === 'ÖDENDİ') {
+    return { label: '✔ ÖDENDİ', isOverdue: false, cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+  }
+  const m = t.plannedPayDate.trim().match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+  if (!m) {
+    return { label: '⏳ BEKLİYOR', isOverdue: false, cls: 'bg-amber-50 text-amber-800 border-amber-200' };
+  }
+  const d = new Date(Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1])));
+  const diff = Math.round((d.getTime() - TODAY_REF.getTime()) / (24 * 3600 * 1000));
+  if (diff < 0) {
+    return { label: `⚠️ ${Math.abs(diff)} gün gecikti`, isOverdue: true, cls: 'bg-red-50 text-red-700 border-red-200' };
+  }
+  if (diff <= 3) {
+    return {
+      label: diff === 0 ? '⏳ BUGÜN VADE' : `⏳ ${diff} GÜN KALDI`,
+      isOverdue: false,
+      cls: 'bg-amber-50 text-amber-800 border-amber-200',
+    };
+  }
+  return { label: `🗓️ ${diff} gün var`, isOverdue: false, cls: 'bg-sky-50 text-sky-700 border-sky-200' };
 }
 
 const emptyVehicleForm: Omit<Vehicle, 'id'> = {
@@ -49,6 +97,8 @@ export const TransportView: React.FC<TransportViewProps> = ({
   shipments,
   vehicles,
   corridors,
+  monthlySheets = [],
+  onUpdateMonthlySheets,
   onSelectShipment,
   onOpenNewShipment,
   onCreateVehicle,
@@ -61,6 +111,11 @@ export const TransportView: React.FC<TransportViewProps> = ({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | ShipmentStatus>('all');
   const [vehicleFilter, setVehicleFilter] = useState<'all' | VehicleStatus>('all');
+  const [selectedMonth, setSelectedMonth] = useState<string>(
+    () => monthlySheets[0]?.monthKey || '2026-11'
+  );
+  const [selectedPlate, setSelectedPlate] = useState<string>('ALL');
+  const [fleetPayFilter, setFleetPayFilter] = useState<'all' | 'ÖDENDİ' | 'BEKLİYOR'>('all');
   const [hoveredCorridor, setHoveredCorridor] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
 
@@ -94,6 +149,93 @@ export const TransportView: React.FC<TransportViewProps> = ({
       );
     });
   }, [vehicles, vehicleFilter, search]);
+
+  const monthOptions = useMemo(() => {
+    const map: Record<string, string> = {};
+    MONTHS_2026.forEach((m) => {
+      map[m.key] = m.label;
+    });
+    monthlySheets.forEach((s) => {
+      map[s.monthKey] = s.monthLabel;
+    });
+    return Object.entries(map).map(([key, label]) => ({ key, label }));
+  }, [monthlySheets]);
+
+  const monthDataKeys = useMemo(
+    () => new Set(monthlySheets.map((s) => s.monthKey)),
+    [monthlySheets]
+  );
+
+  const monthSheets = useMemo(
+    () => monthlySheets.filter((s) => s.monthKey === selectedMonth),
+    [monthlySheets, selectedMonth]
+  );
+
+  const plateChoices = useMemo(() => {
+    const seen: Record<
+      string,
+      { plate: string; sheet?: MonthlyVehicleSheet; vehicle?: Vehicle; tripCount: number }
+    > = {};
+    monthSheets.forEach((s) => {
+      seen[s.tractorPlate] = {
+        plate: s.tractorPlate,
+        sheet: s,
+        vehicle: vehicles.find((v) => v.plate === s.tractorPlate),
+        tripCount: s.trips.length,
+      };
+    });
+    vehicles.forEach((v) => {
+      if (!seen[v.plate]) {
+        seen[v.plate] = { plate: v.plate, vehicle: v, tripCount: 0 };
+      }
+    });
+    return Object.values(seen);
+  }, [monthSheets, vehicles]);
+
+  const selectedPlateSheet = useMemo(
+    () =>
+      selectedPlate === 'ALL'
+        ? null
+        : monthSheets.find((s) => s.tractorPlate === selectedPlate) || null,
+    [monthSheets, selectedPlate]
+  );
+
+  const selectedPlateTrips = useMemo(() => {
+    if (!selectedPlateSheet) return [];
+    const q = search.trim().toLocaleLowerCase('tr-TR');
+    return selectedPlateSheet.trips.filter((tr) => {
+      if (fleetPayFilter !== 'all' && tr.paymentStatus !== fleetPayFilter) return false;
+      if (!q) return true;
+      return (
+        tr.firm.toLocaleLowerCase('tr-TR').includes(q) ||
+        tr.driver.toLocaleLowerCase('tr-TR').includes(q) ||
+        tr.route.toLocaleLowerCase('tr-TR').includes(q) ||
+        tr.invoiceNo.toLocaleLowerCase('tr-TR').includes(q) ||
+        tr.note.toLocaleLowerCase('tr-TR').includes(q)
+      );
+    });
+  }, [selectedPlateSheet, fleetPayFilter, search]);
+
+  const handleToggleMonthlyTripStatus = async (sheetId: string, tripId: string) => {
+    if (!onUpdateMonthlySheets) return;
+    const next = monthlySheets.map((s) =>
+      s.id !== sheetId
+        ? s
+        : {
+            ...s,
+            trips: s.trips.map((tr) =>
+              tr.id === tripId
+                ? {
+                    ...tr,
+                    paymentStatus:
+                      tr.paymentStatus === 'ÖDENDİ' ? ('BEKLİYOR' as const) : ('ÖDENDİ' as const),
+                  }
+                : tr
+            ),
+          }
+    );
+    await onUpdateMonthlySheets(next);
+  };
 
   const openNewVehicleModal = () => {
     setEditingVehicleId(null);
@@ -189,22 +331,50 @@ export const TransportView: React.FC<TransportViewProps> = ({
           <button
             onClick={() => {
               if (activeSubRoute === 'transport-fleet') {
-                exportSheetToExcel(
-                  'Filo Araçları',
-                  `ASAV-Filo-${new Date().toISOString().slice(0, 10)}.xlsx`,
-                  filteredVehicles.map((v) => ({
-                    Plaka: v.plate,
-                    Dorse: v.trailerPlate,
-                    Model: v.model,
-                    Yıl: v.year,
-                    Şoför: v.driverName,
-                    Durum: v.status,
-                    Kilometre: v.odometerKm,
-                    'Sonraki Bakım': v.nextServiceKm,
-                    'Ort. Yakıt': v.fuelAvgL100,
-                    Konum: v.currentLocation,
-                  }))
-                );
+                if (selectedPlateSheet) {
+                  exportSheetToExcel(
+                    selectedPlateSheet.sheetTitle.slice(0, 28),
+                    `ASAV-${selectedPlate}-${selectedMonth}.xlsx`,
+                    selectedPlateSheet.trips.map((tr) => {
+                      const exp = calcTripExp(tr);
+                      return {
+                        SEFER: tr.seq,
+                        'SEFER TARİHİ': tr.date,
+                        'ÇEKİCİ PLAKA': tr.tractorPlate,
+                        'DORSE PLAKA': tr.trailerPlate,
+                        ŞOFÖR: tr.driver,
+                        'NAKLİYE FİRMASI': tr.firm,
+                        'FATURA TUTARI': tr.invoiceAmount,
+                        'FATURA NO': tr.invoiceNo,
+                        'PLANLANAN ÖDEME': tr.plannedPayDate,
+                        'ÖDEME DURUMU': tr.paymentStatus,
+                        HGS: tr.hgs,
+                        KOMİSYON: tr.commission,
+                        HARCIRAH: tr.allowance,
+                        YAKIT: tr.fuel,
+                        'DİĞER MASRAF': tr.otherExpense,
+                        'TOPLAM GİDER': exp,
+                        'NET SEFER TUTARI': tr.invoiceAmount - exp,
+                        'HİZMET ROTASI': tr.route,
+                        'İLETİŞİM NO': tr.phone,
+                        'AÇIKLAMA / NOT': tr.note,
+                      };
+                    })
+                  );
+                } else {
+                  exportSheetToExcel(
+                    'Filo Aylık Özet',
+                    `ASAV-Filo-${selectedMonth}.xlsx`,
+                    filteredVehicles.map((v) => ({
+                      Plaka: v.plate,
+                      Dorse: v.trailerPlate,
+                      Model: v.model,
+                      Şoför: v.driverName,
+                      Durum: v.status,
+                      Konum: v.currentLocation,
+                    }))
+                  );
+                }
               } else {
                 exportSheetToExcel(
                   'Seferler',
@@ -412,170 +582,536 @@ export const TransportView: React.FC<TransportViewProps> = ({
         </div>
       )}
 
-      {/* Sub-view 2: Fleet & Vehicles */}
+      {/* Sub-view 2: Fleet & Vehicles (Ay & Plaka Bazlı Aylık Operasyon Listesi) */}
       {activeSubRoute === 'transport-fleet' && (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(['all', 'on_road', 'loading', 'maintenance', 'idle'] as const).map((st) => (
+        <div className="space-y-4">
+          {/* Month & Plate Selector Bar */}
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B2147]">
+                  <Calendar className="w-4 h-4 text-[#A81B33]" />
+                  {lang === 'tr' ? 'Ay Seçimi:' : 'Month:'}
+                </span>
+                <select
+                  value={selectedMonth}
+                  onChange={(e) => {
+                    setSelectedMonth(e.target.value);
+                    setFleetPayFilter('all');
+                  }}
+                  className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-bold text-[#0B2147] bg-white"
+                >
+                  {monthOptions.map((m) => (
+                    <option key={m.key} value={m.key}>
+                      {m.label}
+                      {monthDataKeys.has(m.key) ? ' ✓' : ''}
+                    </option>
+                  ))}
+                </select>
+                {Array.from(monthDataKeys).map((mk) => {
+                  const lbl = monthOptions.find((m) => m.key === mk)?.label || mk;
+                  return (
+                    <button
+                      key={mk}
+                      type="button"
+                      onClick={() => setSelectedMonth(mk)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors ${
+                        selectedMonth === mk
+                          ? 'bg-[#0B2147] text-white'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="relative w-full sm:w-64">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={
+                    selectedPlate === 'ALL'
+                      ? 'Plaka, model, şoför...'
+                      : 'Firma, rota, fatura no, not...'
+                  }
+                  className="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-[#0B2147]"
+                />
+              </div>
+            </div>
+
+            {/* Plate Pills */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar border-t border-slate-100 pt-2.5">
+              <span className="text-[11px] font-bold text-slate-500 mr-1 shrink-0">
+                {lang === 'tr' ? 'Plaka:' : 'Plate:'}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedPlate('ALL');
+                  setFleetPayFilter('all');
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors shrink-0 ${
+                  selectedPlate === 'ALL'
+                    ? 'bg-[#0B2147] text-white shadow-sm'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                }`}
+              >
+                {lang === 'tr' ? 'Tümü (Filo Özeti)' : 'All (Fleet Summary)'}
+              </button>
+              {plateChoices.map((pc) => (
                 <button
-                  key={st}
-                  onClick={() => setVehicleFilter(st)}
-                  className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
-                    vehicleFilter === st
-                      ? 'bg-[#0B2147] text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  key={pc.plate}
+                  type="button"
+                  onClick={() => {
+                    setSelectedPlate(pc.plate);
+                    setFleetPayFilter('all');
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors shrink-0 ${
+                    selectedPlate === pc.plate
+                      ? 'bg-[#A81B33] text-white shadow-sm'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
                   }`}
                 >
-                  {st === 'all' ? t.dashboard.allStatuses : t.status[st]}
+                  <span>{pc.plate}</span>
+                  {pc.tripCount > 0 && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${
+                        selectedPlate === pc.plate
+                          ? 'bg-white/20 text-white'
+                          : 'bg-white text-slate-600'
+                      }`}
+                    >
+                      {pc.tripCount}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
-            <div className="relative w-full sm:w-64">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={lang === 'tr' ? 'Plaka, model, şoför...' : 'Plate, model, driver...'}
-                className="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-[#0B2147]"
-              />
-            </div>
           </div>
 
-          {/* Mobile Fleet Cards */}
-          <div className="md:hidden divide-y divide-slate-100">
-            {filteredVehicles.length === 0 ? (
-              <div className="p-8 text-center space-y-3">
-                <p className="text-xs text-slate-400">
-                  {lang === 'tr' ? 'Henüz kayıtlı araç bulunmuyor.' : 'No vehicles recorded yet.'}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setImportOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0B2147] text-white text-xs font-bold"
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  {t.importExcel}
-                </button>
-              </div>
-            ) : (
-              filteredVehicles.map((v) => (
-                <div key={v.id} className="p-4 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-sm font-extrabold text-[#0B2147]">{v.plate}</div>
-                      <div className="text-[11px] text-slate-500">
-                        {v.model} · {v.driverName}
+          {/* CASE A: Specific Plate Selected -> Show Full Monthly Excel Table */}
+          {selectedPlate !== 'ALL' && (
+            <div className="space-y-4">
+              {selectedPlateSheet ? (
+                (() => {
+                  const trips = selectedPlateSheet.trips;
+                  const totalInv = trips.reduce((a, b) => a + (b.invoiceAmount || 0), 0);
+                  const collected = trips
+                    .filter((tr) => tr.paymentStatus === 'ÖDENDİ')
+                    .reduce((a, b) => a + (b.invoiceAmount || 0), 0);
+                  const pending = totalInv - collected;
+                  const hgsSum = trips.reduce((a, b) => a + (b.hgs || 0), 0);
+                  const komSum = trips.reduce((a, b) => a + (b.commission || 0), 0);
+                  const harcSum = trips.reduce((a, b) => a + (b.allowance || 0), 0);
+                  const fuelSum = trips.reduce((a, b) => a + (b.fuel || 0), 0);
+                  const otherSum = trips.reduce((a, b) => a + (b.otherExpense || 0), 0);
+                  const totalExp = hgsSum + komSum + harcSum + fuelSum + otherSum;
+                  const netSum = totalInv - totalExp;
+                  const matchedVehicle = vehicles.find((v) => v.plate === selectedPlate);
+
+                  return (
+                    <>
+                      <div className="bg-[#0B2147] text-white rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <div className="text-sm font-bold flex items-center gap-2">
+                            <Truck className="w-4 h-4 text-emerald-400" />
+                            {selectedPlateSheet.monthLabel} · {selectedPlate} AYLIK OPERASYON DÖKÜMÜ
+                          </div>
+                          <div className="text-[11px] text-slate-300 mt-0.5">
+                            Dorse: <strong className="text-white">{selectedPlateSheet.trailerPlate || '—'}</strong> ·
+                            Şoför: <strong className="text-white">{selectedPlateSheet.defaultDriver || '—'}</strong> ·
+                            Toplam Sefer: <strong className="text-white">{trips.length}</strong>
+                          </div>
+                        </div>
+                        {matchedVehicle && (
+                          <button
+                            type="button"
+                            onClick={() => openEditVehicleModal(matchedVehicle)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Araç Bilgisi Düzenle
+                          </button>
+                        )}
                       </div>
-                    </div>
-                    <StatusBadge status={v.status} />
+
+                      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                        <div className="bg-white rounded-xl border border-slate-200 p-3.5">
+                          <div className="text-[10px] font-bold uppercase text-slate-500">TOPLAM SEFER</div>
+                          <div className="text-lg font-extrabold text-[#0B2147] mt-1 tabular-nums">{trips.length}</div>
+                        </div>
+                        <div className="bg-white rounded-xl border border-slate-200 p-3.5">
+                          <div className="text-[10px] font-bold uppercase text-slate-500">TOPLAM FATURA</div>
+                          <div className="text-lg font-extrabold text-slate-900 mt-1 tabular-nums">{formatTry(totalInv)}</div>
+                        </div>
+                        <div className="bg-white rounded-xl border border-slate-200 p-3.5">
+                          <div className="text-[10px] font-bold uppercase text-slate-500">TAHSİL EDİLEN</div>
+                          <div className="text-lg font-extrabold text-emerald-700 mt-1 tabular-nums">{formatTry(collected)}</div>
+                        </div>
+                        <div className="bg-white rounded-xl border border-slate-200 p-3.5">
+                          <div className="text-[10px] font-bold uppercase text-slate-500">BEKLEYEN ALACAK</div>
+                          <div className="text-lg font-extrabold text-amber-700 mt-1 tabular-nums">{formatTry(pending)}</div>
+                        </div>
+                        <div className="bg-white rounded-xl border border-slate-200 p-3.5">
+                          <div className="text-[10px] font-bold uppercase text-slate-500">NET KAZANÇ</div>
+                          <div className={`text-lg font-extrabold mt-1 tabular-nums ${netSum >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
+                            {formatTry(netSum)}
+                          </div>
+                          <div className="text-[10px] text-slate-400">Gider: {formatTry(totalExp)}</div>
+                        </div>
+                      </div>
+
+                      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div className="p-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            {(['all', 'ÖDENDİ', 'BEKLİYOR'] as const).map((stKey) => (
+                              <button
+                                key={stKey}
+                                type="button"
+                                onClick={() => setFleetPayFilter(stKey)}
+                                className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${
+                                  fleetPayFilter === stKey
+                                    ? 'bg-[#0B2147] text-white'
+                                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                }`}
+                              >
+                                {stKey === 'all' ? 'Tümü' : stKey}
+                              </button>
+                            ))}
+                          </div>
+                          <span className="text-[11px] text-slate-500">
+                            {selectedPlateTrips.length} / {trips.length} sefer gösteriliyor
+                          </span>
+                        </div>
+
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left border-collapse text-[11.5px]">
+                            <thead>
+                              <tr className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-500">
+                                <th className="py-2 px-2.5 font-bold whitespace-nowrap">SEFER</th>
+                                <th className="py-2 px-2.5 font-bold whitespace-nowrap">TARİH</th>
+                                <th className="py-2 px-2.5 font-bold whitespace-nowrap">ÇEKİCİ</th>
+                                <th className="py-2 px-2.5 font-bold whitespace-nowrap">DORSE</th>
+                                <th className="py-2 px-2.5 font-bold whitespace-nowrap">ŞOFÖR</th>
+                                <th className="py-2 px-2.5 font-bold whitespace-nowrap">NAKLİYE FİRMASI</th>
+                                <th className="py-2 px-2.5 font-bold text-right whitespace-nowrap">FATURA TUTARI</th>
+                                <th className="py-2 px-2.5 font-bold whitespace-nowrap">FATURA NO</th>
+                                <th className="py-2 px-2.5 font-bold whitespace-nowrap">PLAN. ÖDEME</th>
+                                <th className="py-2 px-2.5 font-bold whitespace-nowrap">VADE UYARISI</th>
+                                <th className="py-2 px-2.5 font-bold whitespace-nowrap">DURUM</th>
+                                <th className="py-2 px-2.5 font-bold text-right whitespace-nowrap">HGS</th>
+                                <th className="py-2 px-2.5 font-bold text-right whitespace-nowrap">KOMİSYON</th>
+                                <th className="py-2 px-2.5 font-bold text-right whitespace-nowrap">HARCIRAH</th>
+                                <th className="py-2 px-2.5 font-bold text-right whitespace-nowrap">YAKIT</th>
+                                <th className="py-2 px-2.5 font-bold text-right whitespace-nowrap">DİĞER</th>
+                                <th className="py-2 px-2.5 font-bold text-right whitespace-nowrap">TOP. GİDER</th>
+                                <th className="py-2 px-2.5 font-bold text-right whitespace-nowrap">NET TUTAR</th>
+                                <th className="py-2 px-2.5 font-bold whitespace-nowrap">HİZMET ROTASI</th>
+                                <th className="py-2 px-2.5 font-bold whitespace-nowrap">İLETİŞİM NO</th>
+                                <th className="py-2 px-2.5 font-bold whitespace-nowrap">NOT</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {selectedPlateTrips.map((tr) => {
+                                const exp = calcTripExp(tr);
+                                const net = (tr.invoiceAmount || 0) - exp;
+                                const badge = getDueBadge(tr);
+                                return (
+                                  <tr key={tr.id} className="hover:bg-slate-50">
+                                    <td className="py-2 px-2.5 font-bold text-[#0B2147] tabular-nums">{tr.seq}</td>
+                                    <td className="py-2 px-2.5 whitespace-nowrap">{tr.date || '—'}</td>
+                                    <td className="py-2 px-2.5 font-semibold whitespace-nowrap">{tr.tractorPlate}</td>
+                                    <td className="py-2 px-2.5 text-slate-600 whitespace-nowrap">{tr.trailerPlate || '—'}</td>
+                                    <td className="py-2 px-2.5 whitespace-nowrap">{tr.driver}</td>
+                                    <td className="py-2 px-2.5 font-bold text-slate-900 whitespace-nowrap">{tr.firm}</td>
+                                    <td className="py-2 px-2.5 text-right font-bold tabular-nums whitespace-nowrap">
+                                      {formatTry(tr.invoiceAmount)}
+                                    </td>
+                                    <td className="py-2 px-2.5 font-mono text-[11px] whitespace-nowrap">{tr.invoiceNo || '—'}</td>
+                                    <td className="py-2 px-2.5 whitespace-nowrap">{tr.plannedPayDate || '—'}</td>
+                                    <td className="py-2 px-2.5 whitespace-nowrap">
+                                      <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${badge.cls}`}>
+                                        {badge.label}
+                                      </span>
+                                    </td>
+                                    <td className="py-2 px-2.5 whitespace-nowrap">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleToggleMonthlyTripStatus(selectedPlateSheet.id, tr.id)}
+                                        className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold border ${
+                                          tr.paymentStatus === 'ÖDENDİ'
+                                            ? 'bg-emerald-600 text-white border-emerald-600'
+                                            : 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                                        }`}
+                                      >
+                                        {tr.paymentStatus}
+                                      </button>
+                                    </td>
+                                    <td className="py-2 px-2.5 text-right tabular-nums whitespace-nowrap">{tr.hgs ? formatTry(tr.hgs) : '—'}</td>
+                                    <td className="py-2 px-2.5 text-right tabular-nums whitespace-nowrap">{tr.commission ? formatTry(tr.commission) : '—'}</td>
+                                    <td className="py-2 px-2.5 text-right tabular-nums whitespace-nowrap">{tr.allowance ? formatTry(tr.allowance) : '—'}</td>
+                                    <td className="py-2 px-2.5 text-right font-semibold text-amber-800 tabular-nums whitespace-nowrap">{tr.fuel ? formatTry(tr.fuel) : '—'}</td>
+                                    <td className="py-2 px-2.5 text-right tabular-nums whitespace-nowrap">{tr.otherExpense ? formatTry(tr.otherExpense) : '—'}</td>
+                                    <td className="py-2 px-2.5 text-right font-semibold tabular-nums whitespace-nowrap">{formatTry(exp)}</td>
+                                    <td className={`py-2 px-2.5 text-right font-bold tabular-nums whitespace-nowrap ${net >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
+                                      {formatTry(net)}
+                                    </td>
+                                    <td className="py-2 px-2.5 font-medium whitespace-nowrap">{tr.route || '—'}</td>
+                                    <td className="py-2 px-2.5 whitespace-nowrap">{tr.phone || '—'}</td>
+                                    <td className="py-2 px-2.5 text-slate-600 whitespace-nowrap">{tr.note || '—'}</td>
+                                  </tr>
+                                );
+                              })}
+                              <tr className="bg-[#0B2147]/5 font-bold border-t-2 border-[#0B2147]/20">
+                                <td className="py-2.5 px-2.5 text-[#0B2147]" colSpan={6}>
+                                  TOPLAM ({trips.length} Sefer)
+                                </td>
+                                <td className="py-2.5 px-2.5 text-right tabular-nums whitespace-nowrap">{formatTry(totalInv)}</td>
+                                <td colSpan={4} />
+                                <td className="py-2.5 px-2.5 text-right tabular-nums whitespace-nowrap">{formatTry(hgsSum)}</td>
+                                <td className="py-2.5 px-2.5 text-right tabular-nums whitespace-nowrap">{formatTry(komSum)}</td>
+                                <td className="py-2.5 px-2.5 text-right tabular-nums whitespace-nowrap">{formatTry(harcSum)}</td>
+                                <td className="py-2.5 px-2.5 text-right text-amber-800 tabular-nums whitespace-nowrap">{formatTry(fuelSum)}</td>
+                                <td className="py-2.5 px-2.5 text-right tabular-nums whitespace-nowrap">{formatTry(otherSum)}</td>
+                                <td className="py-2.5 px-2.5 text-right tabular-nums whitespace-nowrap">{formatTry(totalExp)}</td>
+                                <td className={`py-2.5 px-2.5 text-right tabular-nums whitespace-nowrap ${netSum >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
+                                  {formatTry(netSum)}
+                                </td>
+                                <td colSpan={3} />
+                              </tr>
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()
+              ) : (
+                <div className="bg-white rounded-xl border border-slate-200 p-8 text-center space-y-2">
+                  <p className="text-sm font-bold text-[#0B2147]">
+                    {monthOptions.find((m) => m.key === selectedMonth)?.label || selectedMonth} · {selectedPlate}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {lang === 'tr'
+                      ? 'Seçilen ay ve plaka için kayıtlı sefer hareketi bulunmuyor.'
+                      : 'No monthly trip records found for this month and plate.'}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* CASE B: ALL Selected -> Monthly Fleet Summary + Registered Plates */}
+          {selectedPlate === 'ALL' && (
+            <div className="space-y-4">
+              {monthSheets.length > 0 && (
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
+                    <h3 className="text-xs sm:text-sm font-bold text-[#0B2147]">
+                      {monthOptions.find((m) => m.key === selectedMonth)?.label || selectedMonth} · ARAÇ BAZLI AYLIK FİLO ÖZETİ
+                    </h3>
+                    <span className="text-[11px] text-slate-500">
+                      Sefer detayları için plakaya tıklayın
+                    </span>
                   </div>
-                  <div className="text-xs text-slate-700 flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5 text-[#A81B33] shrink-0" />
-                    <span className="truncate">{v.currentLocation}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums pt-1">
-                    <span>{v.odometerKm.toLocaleString('tr-TR')} km</span>
-                    <span>{v.fuelAvgL100} L/100km</span>
-                    <button
-                      onClick={() => openEditVehicleModal(v)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 font-semibold"
-                    >
-                      <Pencil className="w-3 h-3" />
-                      {t.edit}
-                    </button>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-[10.5px] uppercase tracking-wider text-slate-500">
+                          <th className="py-2.5 px-3 font-bold">ÇEKİCİ PLAKA</th>
+                          <th className="py-2.5 px-3 font-bold">DORSE PLAKA</th>
+                          <th className="py-2.5 px-3 font-bold">ŞOFÖR</th>
+                          <th className="py-2.5 px-3 font-bold text-right">SEFER</th>
+                          <th className="py-2.5 px-3 font-bold text-right">TOPLAM FATURA</th>
+                          <th className="py-2.5 px-3 font-bold text-right">TAHSİL EDİLEN</th>
+                          <th className="py-2.5 px-3 font-bold text-right">BEKLEYEN ALACAK</th>
+                          <th className="py-2.5 px-3 font-bold text-right">TOPLAM GİDER</th>
+                          <th className="py-2.5 px-3 font-bold text-right">NET KAZANÇ</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {monthSheets.map((s) => {
+                          const inv = s.trips.reduce((a, b) => a + (b.invoiceAmount || 0), 0);
+                          const col = s.trips
+                            .filter((tr) => tr.paymentStatus === 'ÖDENDİ')
+                            .reduce((a, b) => a + (b.invoiceAmount || 0), 0);
+                          const exp = s.trips.reduce((a, b) => a + calcTripExp(b), 0);
+                          const net = inv - exp;
+                          return (
+                            <tr
+                              key={s.id}
+                              onClick={() => setSelectedPlate(s.tractorPlate)}
+                              className="hover:bg-slate-50 cursor-pointer transition-colors"
+                            >
+                              <td className="py-2.5 px-3 font-bold text-[#0B2147]">{s.tractorPlate}</td>
+                              <td className="py-2.5 px-3 text-slate-600">{s.trailerPlate || '—'}</td>
+                              <td className="py-2.5 px-3 font-medium">{s.defaultDriver || '—'}</td>
+                              <td className="py-2.5 px-3 text-right font-bold tabular-nums">{s.trips.length}</td>
+                              <td className="py-2.5 px-3 text-right font-semibold tabular-nums">{formatTry(inv)}</td>
+                              <td className="py-2.5 px-3 text-right font-semibold text-emerald-700 tabular-nums">{formatTry(col)}</td>
+                              <td className="py-2.5 px-3 text-right font-semibold text-amber-700 tabular-nums">{formatTry(inv - col)}</td>
+                              <td className="py-2.5 px-3 text-right font-semibold tabular-nums">{formatTry(exp)}</td>
+                              <td className={`py-2.5 px-3 text-right font-bold tabular-nums ${net >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
+                                {formatTry(net)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
-              ))
-            )}
-          </div>
+              )}
 
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  <th className="py-3 px-4">{t.tables.plate}</th>
-                  <th className="py-3 px-4">{t.tables.model}</th>
-                  <th className="py-3 px-4">{t.tables.location}</th>
-                  <th className="py-3 px-4">{t.tables.odometer}</th>
-                  <th className="py-3 px-4">{t.tables.nextService}</th>
-                  <th className="py-3 px-4">{t.tables.fuelAvg}</th>
-                  <th className="py-3 px-4">{t.tables.status}</th>
-                  <th className="py-3 px-4">{t.tables.actions}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
-                {filteredVehicles.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="py-10 px-4 text-center text-xs text-slate-400">
+              {/* Registered Fleet Plates Table */}
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(['all', 'on_road', 'loading', 'maintenance', 'idle'] as const).map((st) => (
+                      <button
+                        key={st}
+                        onClick={() => setVehicleFilter(st)}
+                        className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
+                          vehicleFilter === st
+                            ? 'bg-[#0B2147] text-white'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        }`}
+                      >
+                        {st === 'all' ? t.dashboard.allStatuses : t.status[st]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Mobile Fleet Cards */}
+                <div className="md:hidden divide-y divide-slate-100">
+                  {filteredVehicles.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-slate-400">
                       {lang === 'tr' ? 'Henüz kayıtlı araç bulunmuyor.' : 'No vehicles recorded yet.'}
-                    </td>
-                  </tr>
-                ) : (
-                  filteredVehicles.map((v) => {
-                    const kmToService = Math.max(0, v.nextServiceKm - v.odometerKm);
-                    const serviceUrgent = kmToService <= 3000;
-                    return (
-                      <tr key={v.id} className="hover:bg-slate-50">
-                        <td className="py-3.5 px-4">
-                          <div className="font-bold text-[#0B2147]">{v.plate}</div>
-                          <div className="text-[11px] text-slate-500">
-                            Dorse: {v.trailerPlate} · {v.driverName}
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <div className="font-semibold text-slate-900">{v.model}</div>
-                          <div className="text-[11px] text-slate-500">{v.year}</div>
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <div className="font-medium text-slate-800 flex items-center gap-1">
-                            <MapPin className="w-3 h-3 text-[#A81B33]" />
-                            {v.currentLocation}
-                          </div>
-                          <div className="text-[11px] text-slate-500">{v.assignedRoute}</div>
-                        </td>
-                        <td className="py-3.5 px-4 font-mono tabular-nums">
-                          {v.odometerKm.toLocaleString('tr-TR')} km
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <span
-                            className={`font-semibold tabular-nums ${
-                              serviceUrgent ? 'text-[#C41E3A]' : 'text-slate-700'
-                            }`}
+                    </div>
+                  ) : (
+                    filteredVehicles.map((v) => (
+                      <div key={v.id} className="p-4 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedPlate(v.plate)}
+                            className="text-left"
                           >
-                            {kmToService === 0
-                              ? lang === 'tr'
-                                ? 'Bakım Zamanı'
-                                : 'Service Due'
-                              : `${kmToService.toLocaleString('tr-TR')} km`}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <span className="inline-flex items-center gap-1 font-mono font-semibold text-slate-800 tabular-nums">
-                            <Gauge className="w-3.5 h-3.5 text-slate-400" />
-                            {v.fuelAvgL100} L
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4">
+                            <div className="text-sm font-extrabold text-[#0B2147] underline decoration-slate-300">
+                              {v.plate}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {v.model} · {v.driverName}
+                            </div>
+                          </button>
                           <StatusBadge status={v.status} />
-                        </td>
-                        <td className="py-3.5 px-4">
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
+                          <span>{v.currentLocation}</span>
                           <button
                             onClick={() => openEditVehicleModal(v)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-[#0B2147] text-slate-700 hover:text-white text-[11px] font-semibold transition-colors"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 font-semibold"
                           >
                             <Pencil className="w-3 h-3" />
                             {t.edit}
                           </button>
-                        </td>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        <th className="py-3 px-4">{t.tables.plate}</th>
+                        <th className="py-3 px-4">{t.tables.model}</th>
+                        <th className="py-3 px-4">{t.tables.location}</th>
+                        <th className="py-3 px-4">{t.tables.odometer}</th>
+                        <th className="py-3 px-4">{t.tables.nextService}</th>
+                        <th className="py-3 px-4">{t.tables.fuelAvg}</th>
+                        <th className="py-3 px-4">{t.tables.status}</th>
+                        <th className="py-3 px-4">{t.tables.actions}</th>
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs">
+                      {filteredVehicles.map((v) => {
+                        const kmToService = Math.max(0, v.nextServiceKm - v.odometerKm);
+                        const serviceUrgent = kmToService <= 3000;
+                        return (
+                          <tr key={v.id} className="hover:bg-slate-50">
+                            <td className="py-3.5 px-4">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedPlate(v.plate)}
+                                className="font-bold text-[#0B2147] hover:underline text-left"
+                              >
+                                {v.plate}
+                              </button>
+                              <div className="text-[11px] text-slate-500">
+                                Dorse: {v.trailerPlate} · {v.driverName}
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <div className="font-semibold text-slate-900">{v.model}</div>
+                              <div className="text-[11px] text-slate-500">{v.year}</div>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <div className="font-medium text-slate-800 flex items-center gap-1">
+                                <MapPin className="w-3 h-3 text-[#A81B33]" />
+                                {v.currentLocation}
+                              </div>
+                              <div className="text-[11px] text-slate-500">{v.assignedRoute}</div>
+                            </td>
+                            <td className="py-3.5 px-4 font-mono tabular-nums">
+                              {v.odometerKm.toLocaleString('tr-TR')} km
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <span
+                                className={`font-semibold tabular-nums ${
+                                  serviceUrgent ? 'text-[#C41E3A]' : 'text-slate-700'
+                                }`}
+                              >
+                                {kmToService === 0
+                                  ? lang === 'tr'
+                                    ? 'Bakım Zamanı'
+                                    : 'Service Due'
+                                  : `${kmToService.toLocaleString('tr-TR')} km`}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <span className="inline-flex items-center gap-1 font-mono font-semibold text-slate-800 tabular-nums">
+                                <Gauge className="w-3.5 h-3.5 text-slate-400" />
+                                {v.fuelAvgL100} L
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <StatusBadge status={v.status} />
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <button
+                                onClick={() => openEditVehicleModal(v)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-[#0B2147] text-slate-700 hover:text-white text-[11px] font-semibold transition-colors"
+                              >
+                                <Pencil className="w-3 h-3" />
+                                {t.edit}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

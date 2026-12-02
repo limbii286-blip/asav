@@ -1391,6 +1391,8 @@ export function ProtectedDashboard() {
                 onDeleteVehicle={handleDeleteVehicle}
                 onImportShipments={handleImportShipments}
                 onImportVehicles={handleImportVehicles}
+                monthlySheets={snapshot.monthlySheets || []}
+                onUpdateMonthlySheets={handleUpdateMonthlySheets}
               />
             )}
 
