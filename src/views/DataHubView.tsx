@@ -127,7 +127,6 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [cfgForm, setCfgForm] = useState<AiConfig>(aiConfig);
-  const [discoveredModels, setDiscoveredModels] = useState<string[]>([]);
   const [testingApi, setTestingApi] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
 
@@ -187,6 +186,8 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
         lang,
         customCategories,
         categoryLabels,
+        history: messages.slice(-6).map((m) => ({ role: m.role, text: m.text })),
+        counts,
       });
       const botMsg: ChatMessage = {
         id: `a-${Date.now()}`,
@@ -272,6 +273,9 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
   };
 
   const canCommitAnalysis = (a: DataAnalysisResult): boolean => {
+    if (a.action === 'chat') {
+      return false;
+    }
     if (a.action === 'rename_category' || a.action === 'rename_and_import') {
       return Boolean(a.renameNavKey && a.renameNewLabel?.trim());
     }
@@ -347,11 +351,11 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
           <button
             type="button"
             onClick={() => {
-              const normalizedModel =
-                !aiConfig.model || aiConfig.model === 'gemini-2.5-flash'
-                  ? 'gemini-3.5-flash-lite'
-                  : aiConfig.model;
-              setCfgForm({ ...aiConfig, model: normalizedModel });
+              setCfgForm({
+                ...aiConfig,
+                model: 'gemini-3.5-flash-lite',
+                enabled: aiConfig.enabled || Boolean(aiConfig.geminiApiKey.trim()),
+              });
               setTestResult(null);
               setSettingsOpen(true);
             }}
@@ -529,6 +533,13 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
                     </div>
                   )}
                   <p className="leading-relaxed whitespace-pre-wrap">{msg.text}</p>
+                  {msg.analysis?.action === 'chat' && msg.analysis?.engine === 'gemini-ai' && (
+                    <div className="flex items-center gap-1.5 pt-0.5">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 font-semibold text-[10px]">
+                        Gemini 3.5 Flash-Lite
+                      </span>
+                    </div>
+                  )}
 
                   {/* Action-Aware Preview Card */}
                   {msg.analysis && canCommitAnalysis(msg.analysis) && (
@@ -867,7 +878,13 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            await onSaveAiConfig(cfgForm);
+            const cleanKey = cfgForm.geminiApiKey.trim();
+            await onSaveAiConfig({
+              ...cfgForm,
+              geminiApiKey: cleanKey,
+              model: 'gemini-3.5-flash-lite',
+              enabled: cleanKey ? cfgForm.enabled : false,
+            });
             setSettingsOpen(false);
           }}
           className="space-y-4 text-xs"
@@ -898,27 +915,12 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
 
           <div>
             <label className="block font-bold text-slate-700 mb-1">Model</label>
-            <select
-              value={cfgForm.model || 'gemini-3.5-flash-lite'}
-              onChange={(e) => setCfgForm({ ...cfgForm, model: e.target.value })}
-              className="w-full border border-slate-300 rounded-lg px-3 py-2 font-semibold bg-white"
-            >
-              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Önerilen · Hızlı & Güncel)</option>
-              <option value="gemini-3.5-flash">gemini-3.5-flash (Dengeli & Güçlü)</option>
-              <option value="gemini-3.5-pro">gemini-3.5-pro (En Yüksek Analiz)</option>
-              {discoveredModels
-                .filter(
-                  (m) =>
-                    m !== 'gemini-3.5-flash-lite' &&
-                    m !== 'gemini-3.5-flash' &&
-                    m !== 'gemini-3.5-pro'
-                )
-                .map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-            </select>
+            <div className="w-full border border-slate-200 rounded-lg px-3 py-2 font-semibold bg-slate-50 text-[#0B2147] flex items-center justify-between">
+              <span>gemini-3.5-flash-lite</span>
+              <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold">
+                {lang === 'tr' ? 'Sabit · Hızlı & Güncel' : 'Locked · Fast'}
+              </span>
+            </div>
           </div>
 
           <div>
@@ -926,7 +928,15 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
             <input
               type="password"
               value={cfgForm.geminiApiKey}
-              onChange={(e) => setCfgForm({ ...cfgForm, geminiApiKey: e.target.value })}
+              onChange={(e) => {
+                const nextKey = e.target.value;
+                setCfgForm({
+                  ...cfgForm,
+                  geminiApiKey: nextKey,
+                  model: 'gemini-3.5-flash-lite',
+                  enabled: nextKey.trim() ? true : false,
+                });
+              }}
               placeholder="AIza..."
               className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
             />
@@ -950,12 +960,13 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
               disabled={testingApi}
               onClick={async () => {
                 setTestingApi(true);
-                const res = await testGeminiConnection(cfgForm.geminiApiKey, cfgForm.model);
-                if (res.availableModels && res.availableModels.length > 0) {
-                  setDiscoveredModels(res.availableModels);
-                }
-                if (res.resolvedModel) {
-                  setCfgForm((prev) => ({ ...prev, model: res.resolvedModel! }));
+                const res = await testGeminiConnection(cfgForm.geminiApiKey, 'gemini-3.5-flash-lite');
+                if (res.ok) {
+                  setCfgForm((prev) => ({
+                    ...prev,
+                    enabled: true,
+                    model: 'gemini-3.5-flash-lite',
+                  }));
                 }
                 setTestResult({
                   ok: res.ok,

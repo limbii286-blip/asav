@@ -141,10 +141,7 @@ export function ProtectedDashboard() {
       const normalizedAiConfig: AiConfig | undefined = raw.aiConfig
         ? {
             ...raw.aiConfig,
-            model:
-              raw.aiConfig.model === 'gemini-2.5-flash' && !raw.aiConfig.enabled
-                ? 'gemini-3.5-flash-lite'
-                : raw.aiConfig.model || 'gemini-3.5-flash-lite',
+            model: 'gemini-3.5-flash-lite',
           }
         : undefined;
       const normalized: DashboardSnapshot = {

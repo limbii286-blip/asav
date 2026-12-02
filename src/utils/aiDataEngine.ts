@@ -30,6 +30,7 @@ import {
 } from './excelImport';
 
 export type DataHubActionType =
+  | 'chat'
   | 'import_standard'
   | 'rename_category'
   | 'rename_and_import'
@@ -725,76 +726,12 @@ function applyRulesToItems(
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
-function normalizeGeminiModelName(model?: string): string {
-  const m = (model || '').trim();
-  if (!m || m === 'gemini-2.5-flash' || m === 'gemini-2.5-flash-lite' || m === 'gemini-2.5-pro') {
-    return DEFAULT_GEMINI_MODEL;
-  }
-  return m;
-}
-
-export async function fetchAvailableGeminiModels(apiKey: string): Promise<string[]> {
-  const cleanKey = apiKey.trim();
-  if (!cleanKey) return [];
-  try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(cleanKey)}`
-    );
-    if (!res.ok) return [];
-    const data = (await res.json()) as {
-      models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
-    };
-    const list = (data.models || [])
-      .filter(
-        (m) =>
-          typeof m.name === 'string' &&
-          m.name.includes('gemini') &&
-          Array.isArray(m.supportedGenerationMethods) &&
-          m.supportedGenerationMethods.includes('generateContent')
-      )
-      .map((m) => String(m.name).replace(/^models\//, ''));
-
-    return list.sort((a, b) => {
-      const score = (x: string) =>
-        (x.includes('3.5') ? 100 : x.includes('3.') ? 80 : 0) +
-        (x.includes('flash-lite') ? 30 : x.includes('flash') ? 20 : 10);
-      return score(b) - score(a);
-    });
-  } catch {
-    return [];
-  }
-}
-
-async function pingGeminiModel(
-  cleanKey: string,
-  modelName: string
-): Promise<{ ok: boolean; status: number; detail?: string }> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    modelName
-  )}:generateContent?key=${encodeURIComponent(cleanKey)}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: 'Merhaba, sadece OK yaz.' }] }],
-    }),
-  });
-  if (res.ok) return { ok: true, status: res.status };
-  const errJson = await res.json().catch(() => ({}));
-  return {
-    ok: false,
-    status: res.status,
-    detail: errJson?.error?.message || `HTTP ${res.status}`,
-  };
-}
-
 export async function testGeminiConnection(
   apiKey: string,
-  model: string
+  _model?: string
 ): Promise<{
   ok: boolean;
   resolvedModel?: string;
-  availableModels?: string[];
   messageTr: string;
   messageEn: string;
 }> {
@@ -806,46 +743,35 @@ export async function testGeminiConnection(
       messageEn: 'Please enter your Gemini API key first.',
     };
   }
-  const requestedModel = normalizeGeminiModelName(model);
+  const targetModel = DEFAULT_GEMINI_MODEL;
 
   try {
-    const [pingRes, availableModels] = await Promise.all([
-      pingGeminiModel(cleanKey, requestedModel),
-      fetchAvailableGeminiModels(cleanKey),
-    ]);
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      targetModel
+    )}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: 'Merhaba, sadece OK yaz.' }] }],
+      }),
+    });
 
-    if (pingRes.ok) {
+    if (res.ok) {
       return {
         ok: true,
-        resolvedModel: requestedModel,
-        availableModels,
-        messageTr: `Bağlantı başarılı! ${requestedModel} modeli kullanıma hazır.`,
-        messageEn: `Connected! Model ${requestedModel} is ready.`,
+        resolvedModel: targetModel,
+        messageTr: `Bağlantı başarılı! ${targetModel} modeli kullanıma hazır.`,
+        messageEn: `Connected! Model ${targetModel} is ready.`,
       };
     }
 
-    if ((pingRes.status === 400 || pingRes.status === 404) && availableModels.length > 0) {
-      const candidate =
-        availableModels.find((m) => m.includes('flash')) || availableModels[0];
-      if (candidate && candidate !== requestedModel) {
-        const retryRes = await pingGeminiModel(cleanKey, candidate);
-        if (retryRes.ok) {
-          return {
-            ok: true,
-            resolvedModel: candidate,
-            availableModels,
-            messageTr: `Bağlantı başarılı! Otomatik olarak güncel ${candidate} modeli seçildi.`,
-            messageEn: `Connected! Automatically selected ${candidate}.`,
-          };
-        }
-      }
-    }
-
+    const errJson = await res.json().catch(() => ({}));
+    const detail = errJson?.error?.message || `HTTP ${res.status}`;
     return {
       ok: false,
-      availableModels,
-      messageTr: `Bağlantı başarısız (${requestedModel}): ${pingRes.detail || `HTTP ${pingRes.status}`}`,
-      messageEn: `Connection failed (${requestedModel}): ${pingRes.detail || `HTTP ${pingRes.status}`}`,
+      messageTr: `Bağlantı başarısız (${targetModel}): ${detail}`,
+      messageEn: `Connection failed (${targetModel}): ${detail}`,
     };
   } catch {
     return {
@@ -856,12 +782,31 @@ export async function testGeminiConnection(
   }
 }
 
+function stripJsonFences(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+}
+
+function sanitizeStandardItems(items: unknown[]): Record<string, unknown>[] {
+  return items
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item, idx) => ({
+      ...item,
+      id: typeof item.id === 'string' && item.id.trim() ? item.id : `ai-${Date.now()}-${idx}`,
+    }));
+}
+
 async function analyzeWithGemini(params: {
   message: string;
   rawTable?: { columns: string[]; rows: Array<Record<string, string>> };
   aiConfig: AiConfig;
   customCategories: CustomCategory[];
   categoryLabels: CategoryLabelOverrides;
+  history?: Array<{ role: 'user' | 'assistant'; text: string }>;
+  counts?: Record<ImportEntityType, number>;
 }): Promise<{
   action: DataHubActionType;
   target?: ImportEntityType;
@@ -875,9 +820,9 @@ async function analyzeWithGemini(params: {
   items?: Record<string, unknown>[];
   summaryTr: string;
 } | null> {
-  const { message, rawTable, aiConfig, customCategories, categoryLabels } = params;
+  const { message, rawTable, aiConfig, customCategories, categoryLabels, history, counts } = params;
   const cleanKey = aiConfig.geminiApiKey.trim();
-  let model = normalizeGeminiModelName(aiConfig.model);
+  const model = DEFAULT_GEMINI_MODEL;
 
   const navSummary = RENAMABLE_NAV_KEYS.map((n) => ({
     key: n.key,
@@ -889,21 +834,33 @@ async function analyzeWithGemini(params: {
     columns: c.columns,
   }));
 
-  const systemPrompt = `You are the smart operations data router for Ada Sakarya Ağır Vasıta (ASAV).
-Analyze the Turkish user prompt and optional uploaded table data.
-Available standard categories (navKey): ${JSON.stringify(navSummary)}
-Existing custom categories: ${JSON.stringify(customSummary)}
+  const systemPrompt = `Sen Ada Sakarya Ağır Vasıta (ASAV) operasyon portalının akıllı Türkçe AI asistanı ve veri yönlendiricisisin.
+Kullanıcının Türkçe mesajını, sohbet geçmişini, mevcut portal kayıt sayılarını ve varsa yüklenen Excel/CSV tablosunu analiz et.
 
-Pick ONE action:
-1. "import_standard": import rows into standard target ("shipments" | "vehicles" | "payments" | "personnel" | "compliance" | "taxSgk" | "parts")
-2. "rename_category": rename an existing standard navKey to renameNewLabel
-3. "rename_and_import": rename navKey AND import rows into its targetEntity
-4. "create_custom_category": create a brand new custom category (customCategoryName, customColumns, customRows)
-5. "append_custom_category": add/replace rows in an existing customCategoryId
+Mevcut standart kategoriler (navKey): ${JSON.stringify(navSummary)}
+Mevcut kayıt sayıları: ${JSON.stringify(counts || {})}
+Mevcut özel kategoriler: ${JSON.stringify(customSummary)}
 
-Return STRICTLY JSON:
+Standart kategori nesne şemaları:
+- shipments: { id, code, plate, trailer, driver, origin, destination, cargo, departure, eta, status: "yolda"|"beklemede"|"teslim"|"sorun", distanceKm, progressPct }
+- vehicles: { id, plate, brand, model, year, type: "Çekici"|"Dorse"|"Kamyon", driver, status: "aktif"|"bakımda"|"boşta", km, fuelPct, lastService }
+- payments: { id, date, title, category: "Yakıt"|"Bakım"|"Köprü/Otoyol"|"Navlun"|"Diğer", plate, amount, status: "ödendi"|"bekleyen"|"gecikmiş" }
+- personnel: { id, name, role: "Şoför"|"Operasyon"|"Yönetim"|"Muhasebe", phone, license, src, status: "aktif"|"izinde", assignedPlate, salary }
+- compliance: { id, plate, docType: "Kasko"|"Trafik Sigortası"|"Muayene"|"K1 Belgesi"|"SRC", expiryDate, daysLeft, status: "geçerli"|"yaklaşıyor"|"süresi dolmuş", issuer }
+- taxSgk: { id, period, title, type: "KDV"|"SGK"|"MTV"|"Muhtasar"|"Kurumlar", dueDate, amount, status: "ödendi"|"bekleyen" }
+- parts: { id, code, name, category, stock, minStock, unitPrice, supplier, lastUpdate }
+
+TEK bir action seç:
+0. "chat": Kullanıcı sohbet ediyorsa, selam veriyorsa, soru soruyorsa, sistem/kategoriler/durum hakkında bilgi istiyorsa veya eklenecek yapılandırılmış veri/kategori komutu yoksa. Cevabını summaryTr alanına doğal, samimi ve yardımcı Türkçe ile yaz.
+1. "import_standard": Tablodan veya metinden çıkarılan kayıtları standart hedefe ("shipments" | "vehicles" | "payments" | "personnel" | "compliance" | "taxSgk" | "parts") ekle/değiştir (items dizisini doldur).
+2. "rename_category": Mevcut standart bir navKey adını renameNewLabel olarak değiştir.
+3. "rename_and_import": Hem navKey adını değiştir hem items içine kayıtları yerleştir.
+4. "create_custom_category": Yeni bir özel kategori oluştur (customCategoryName, customColumns, customRows).
+5. "append_custom_category": Mevcut customCategoryId içine satır ekle/değiştir (customRows).
+
+SADECE geçerli JSON döndür:
 {
-  "action": "...",
+  "action": "chat|import_standard|rename_category|rename_and_import|create_custom_category|append_custom_category",
   "target": "shipments|vehicles|payments|personnel|compliance|taxSgk|parts",
   "mode": "append|replace",
   "renameNavKey": "...",
@@ -912,53 +869,56 @@ Return STRICTLY JSON:
   "customCategoryName": "...",
   "customColumns": ["..."],
   "customRows": [ { "col": "val" } ],
-  "items": [ ...typed objects when action is import_standard or rename_and_import... ],
-  "summaryTr": "Kısa ve net Türkçe açıklama"
+  "items": [],
+  "summaryTr": "Kullanıcıya gösterilecek net ve samimi Türkçe yanıt"
 }`;
 
-  const callModel = async (targetModel: string) => {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      targetModel
-    )}:generateContent?key=${encodeURIComponent(cleanKey)}`;
-    return fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              {
-                text: `${systemPrompt}\n\nKullanıcı talimatı: ${message}\nDosya sütunları: ${JSON.stringify(
-                  rawTable?.columns || []
-                )}\nÖrnek satırlar (ilk 60): ${JSON.stringify((rawTable?.rows || []).slice(0, 60))}`,
-              },
-            ],
-          },
-        ],
-        generationConfig: {
-          responseMimeType: 'application/json',
-        },
-      }),
-    });
-  };
+  const recentHistory = (history || [])
+    .slice(-6)
+    .map((h) => `${h.role === 'user' ? 'Kullanıcı' : 'Asistan'}: ${h.text}`)
+    .join('\n');
 
-  let res = await callModel(model);
-  if (!res.ok && (res.status === 400 || res.status === 404)) {
-    const avail = await fetchAvailableGeminiModels(cleanKey);
-    const fallback = avail.find((m) => m.includes('flash')) || avail[0];
-    if (fallback && fallback !== model) {
-      model = fallback;
-      res = await callModel(model);
-    }
-  }
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    model
+  )}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            {
+              text: `${systemPrompt}\n\n${
+                recentHistory ? `Son sohbet geçmişi:\n${recentHistory}\n\n` : ''
+              }Kullanıcı mesajı: ${message}\nDosya sütunları: ${JSON.stringify(
+                rawTable?.columns || []
+              )}\nÖrnek satırlar (ilk 60): ${JSON.stringify((rawTable?.rows || []).slice(0, 60))}`,
+            },
+          ],
+        },
+      ],
+      generationConfig: {
+        responseMimeType: 'application/json',
+      },
+    }),
+  });
+
   if (!res.ok) return null;
   const data = await res.json();
   const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!text) return null;
-  const parsed = JSON.parse(text);
-  if (!parsed?.action) return null;
-  return parsed;
+  const parsed = JSON.parse(stripJsonFences(text));
+  if (!parsed?.action && !parsed?.summaryTr) return null;
+  if (Array.isArray(parsed.items)) {
+    parsed.items = sanitizeStandardItems(parsed.items);
+  }
+  return {
+    action: parsed.action || 'chat',
+    ...parsed,
+  };
 }
 
 const TARGET_LABELS_TR: Record<ImportEntityType, string> = {
@@ -988,6 +948,8 @@ export async function analyzeUploadAndChat(params: {
   lang: Language;
   customCategories?: CustomCategory[];
   categoryLabels?: CategoryLabelOverrides;
+  history?: Array<{ role: 'user' | 'assistant'; text: string }>;
+  counts?: Record<ImportEntityType, number>;
 }): Promise<DataAnalysisResult> {
   const {
     message,
@@ -995,6 +957,8 @@ export async function analyzeUploadAndChat(params: {
     aiConfig,
     customCategories = [],
     categoryLabels = {},
+    history,
+    counts,
   } = params;
   const rules = extractRulesFromTurkishText(message);
   const textTarget = detectEntityFromText(message);
@@ -1008,8 +972,8 @@ export async function analyzeUploadAndChat(params: {
     rawTable = await readRawTableFromFile(file);
   }
 
-  // Optional Gemini AI path
-  if (aiConfig?.enabled && aiConfig.geminiApiKey.trim()) {
+  // Optional Gemini AI path (enabled if user toggled enabled OR provided an API key)
+  if (aiConfig?.geminiApiKey?.trim() && aiConfig.enabled !== false) {
     try {
       const gem = await analyzeWithGemini({
         message,
@@ -1017,10 +981,26 @@ export async function analyzeUploadAndChat(params: {
         aiConfig,
         customCategories,
         categoryLabels,
+        history,
+        counts,
       });
       if (gem) {
         const finalAction = gem.action;
         const target = gem.target || 'shipments';
+        if (finalAction === 'chat') {
+          return {
+            action: 'chat',
+            target: 'shipments',
+            confidence: 'high',
+            mode: 'append',
+            engine: 'gemini-ai',
+            summaryTr: gem.summaryTr,
+            summaryEn: gem.summaryTr,
+            items: [],
+            appliedRules: [],
+            skippedRows: 0,
+          };
+        }
         if (finalAction === 'create_custom_category' && gem.customCategoryName) {
           const cols = rawTable?.columns.length ? rawTable.columns : gem.customColumns || [];
           const rows = rawTable?.rows.length ? rawTable.rows : gem.customRows || [];
@@ -1106,6 +1086,20 @@ export async function analyzeUploadAndChat(params: {
             summaryEn: gem.summaryTr,
             items: gem.items,
             appliedRules: rules.appliedLabelsTr,
+            skippedRows: 0,
+          };
+        }
+        if (gem.summaryTr && gem.summaryTr.trim()) {
+          return {
+            action: 'chat',
+            target: 'shipments',
+            confidence: 'high',
+            mode: 'append',
+            engine: 'gemini-ai',
+            summaryTr: gem.summaryTr,
+            summaryEn: gem.summaryTr,
+            items: [],
+            appliedRules: [],
             skippedRows: 0,
           };
         }
@@ -1248,6 +1242,29 @@ export async function analyzeUploadAndChat(params: {
 
   // 5. Pure Turkish chat message
   const parsedText = parseTurkishNaturalText(message, textTarget || undefined);
+  if (parsedText.items.length === 0) {
+    const lower = message.toLocaleLowerCase('tr-TR').trim();
+    const isGreetingOrQuestion =
+      /^(merhaba|selam|slm|günaydın|iyi akşamlar|nasılsın|yardım|ne yapabilirsin|teşekkür|sağ ol)/i.test(
+        lower
+      ) || lower.endsWith('?');
+    if (isGreetingOrQuestion) {
+      return {
+        action: 'chat',
+        target: 'shipments',
+        confidence: 'medium',
+        mode: 'append',
+        engine: 'local-tr',
+        summaryTr:
+          'Merhaba! Excel/CSV/TXT dosyası yükleyebilir, plaka/tutar/sefer bilgisi yazabilir veya "Aktif Seferler adını Kasım Ayı Seferleri yap" gibi kategori komutları verebilirsiniz. Doğal sohbet ve akıllı analiz için sağ üstten Gemini AI API anahtarınızı kaydedebilirsiniz.',
+        summaryEn:
+          'Hello! You can upload Excel/CSV/TXT files, write trip/vehicle/payment details, or rename/create categories. Save your Gemini API key in AI Settings for full conversational AI.',
+        items: [],
+        appliedRules: [],
+        skippedRows: 0,
+      };
+    }
+  }
   return {
     action: 'import_standard',
     target: parsedText.target,
