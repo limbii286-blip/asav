@@ -141,6 +141,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span className="w-1.5 h-1.5 rounded-full bg-current opacity-75" />
                 <span className="truncate">{t.nav.transportRoutes}</span>
               </button>
+              <button
+                onClick={() => handleNav('transport-trio')}
+                className={subItemClass(activeRoute === 'transport-trio')}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                <span className="truncate">{t.nav.transportTrio}</span>
+              </button>
             </div>
           )}
         </div>

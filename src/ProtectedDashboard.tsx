@@ -15,6 +15,7 @@ import {
   ShipmentStatus,
   SparePart,
   TaxSgkItem,
+  TrioConfig,
   Vehicle,
 } from './types';
 import { LanguageContext, translations } from './i18n/translations';
@@ -22,6 +23,7 @@ import { Sidebar } from './components/layout/Sidebar';
 import { TopBar } from './components/layout/TopBar';
 import { DashboardView } from './views/DashboardView';
 import { TransportView } from './views/TransportView';
+import { TrioTrackingView, enrichVehicleTelemetry } from './views/TrioTrackingView';
 import { PaymentsView } from './views/PaymentsView';
 import { PersonnelView } from './views/PersonnelView';
 import { InsuranceView } from './views/InsuranceView';
@@ -31,7 +33,16 @@ import { SettingsView } from './views/SettingsView';
 import { SlideOver } from './components/common/SlideOver';
 import { Modal } from './components/common/Modal';
 import { StatusBadge } from './components/common/StatusBadge';
+import { exportFullOperationsWorkbook } from './utils/excel';
 import { CheckCircle2, Lock, Trash2 } from 'lucide-react';
+
+const DEFAULT_TRIO_CONFIG: TrioConfig = {
+  mode: 'demo',
+  apiBaseUrl: 'https://api.triomobil.com/v1/vehicles/locations',
+  apiKey: '',
+  refreshIntervalSec: 30,
+  lastSyncAt: new Date().toISOString(),
+};
 
 export function ProtectedDashboard() {
   const [lang, setLang] = useState<Language>('tr');
@@ -70,22 +81,35 @@ export function ProtectedDashboard() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  // Real-time Firestore listener for portal_state/main + one-time asset fetch
+  // Fast initial fetch + real-time Firestore listener (non-destructive error handling)
   useEffect(() => {
+    const applySnapshot = (raw: DashboardSnapshot) => {
+      const normalized: DashboardSnapshot = {
+        ...raw,
+        trioConfig: raw.trioConfig || DEFAULT_TRIO_CONFIG,
+        vehicles: raw.vehicles.map(enrichVehicleTelemetry),
+      };
+      snapshotRef.current = normalized;
+      setSnapshot(normalized);
+      setWarningDaysDraft(normalized.warningDaysThreshold);
+      if (normalized.vehicles[0]) {
+        setNewPlate((prev) => prev || normalized.vehicles[0].plate);
+      }
+    };
+
+    getDoc(doc(db, 'portal_state', 'main'))
+      .then((snap) => {
+        if (snap.exists()) applySnapshot(snap.data() as DashboardSnapshot);
+      })
+      .catch(() => {});
+
     const unsub = onSnapshot(
       doc(db, 'portal_state', 'main'),
       (snap) => {
-        if (!snap.exists()) return;
-        const data = snap.data() as DashboardSnapshot;
-        snapshotRef.current = data;
-        setSnapshot(data);
-        setWarningDaysDraft(data.warningDaysThreshold);
-        if (data.vehicles[0]) {
-          setNewPlate((prev) => prev || data.vehicles[0].plate);
-        }
+        if (snap.exists()) applySnapshot(snap.data() as DashboardSnapshot);
       },
       () => {
-        signOut(auth).catch(() => {});
+        // Keep current state on transient network hiccup; do not force signOut
       }
     );
 
@@ -530,6 +554,109 @@ export function ProtectedDashboard() {
     });
   };
 
+  // --- Trio Mobil Sync & Config ---
+  const handleSaveTrioConfig = async (cfg: TrioConfig) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      trioConfig: { ...cfg, lastSyncAt: new Date().toISOString() },
+    });
+    notify(lang === 'tr' ? 'Trio Mobil API ayarları kaydedildi.' : 'Trio Mobil API settings saved.');
+  };
+
+  const handleSyncTrio = async () => {
+    if (!snapshotRef.current) return;
+    const current = snapshotRef.current;
+    const cfg = current.trioConfig || DEFAULT_TRIO_CONFIG;
+
+    if (cfg.mode === 'live' && cfg.apiBaseUrl && cfg.apiKey) {
+      try {
+        const res = await fetch(cfg.apiBaseUrl, {
+          headers: { Authorization: `Bearer ${cfg.apiKey}` },
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const payload = (await res.json()) as Array<{
+          plate?: string;
+          lat?: number;
+          lng?: number;
+          speed?: number;
+          odometer?: number;
+        }>;
+        const mapByPlate = new Map(
+          (Array.isArray(payload) ? payload : []).map((item) => [
+            String(item.plate || '').trim(),
+            item,
+          ])
+        );
+        const updatedVehicles = current.vehicles.map((v) => {
+          const live = mapByPlate.get(v.plate);
+          if (!live) return v;
+          return {
+            ...v,
+            lat: live.lat ?? v.lat,
+            lng: live.lng ?? v.lng,
+            speedKmh: live.speed ?? v.speedKmh,
+            odometerKm: live.odometer ?? v.odometerKm,
+            lastSignalAt: new Date().toLocaleTimeString('tr-TR', {
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+          };
+        });
+        await persistSnapshot({
+          ...current,
+          vehicles: updatedVehicles,
+          trioConfig: { ...cfg, lastSyncAt: new Date().toISOString() },
+        });
+        notify(lang === 'tr' ? 'Trio Mobil canlı verileri eşitlendi.' : 'Trio Mobil live telemetry synced.');
+        return;
+      } catch {
+        notify(
+          lang === 'tr'
+            ? 'Canlı Trio API yanıt vermedi; CORS veya anahtar kontrol edin.'
+            : 'Live Trio API unreachable; check CORS or API key.'
+        );
+        return;
+      }
+    }
+
+    // Demo telemetry refresh
+    const updatedVehicles = current.vehicles.map((v) => {
+      const base = enrichVehicleTelemetry(v);
+      if (base.status !== 'on_road') return base;
+      const jitterLat = (Math.random() - 0.5) * 0.04;
+      const jitterLng = (Math.random() - 0.5) * 0.04;
+      const nextSpeed = Math.max(68, Math.min(90, Math.round((base.speedKmh || 80) + (Math.random() - 0.5) * 8)));
+      return {
+        ...base,
+        lat: Number(((base.lat || 40.75) + jitterLat).toFixed(4)),
+        lng: Number(((base.lng || 30.4) + jitterLng).toFixed(4)),
+        speedKmh: nextSpeed,
+        odometerKm: base.odometerKm + 4,
+        lastSignalAt: new Date().toLocaleTimeString('tr-TR', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      };
+    });
+    await persistSnapshot({
+      ...current,
+      vehicles: updatedVehicles,
+      trioConfig: { ...cfg, lastSyncAt: new Date().toISOString() },
+    });
+    notify(lang === 'tr' ? 'Trio telemetri verileri güncellendi.' : 'Trio telemetry refreshed.');
+  };
+
+  const handleExportFullExcel = () => {
+    if (!snapshotRef.current) return;
+    exportFullOperationsWorkbook(snapshotRef.current, lang);
+    notify(
+      lang === 'tr'
+        ? '8 sekmeli Excel raporu (.xlsx) indirildi.'
+        : '8-sheet Excel workbook (.xlsx) downloaded.'
+    );
+  };
+
   if (!snapshot) {
     return (
       <div className="min-h-screen bg-[#071633] flex flex-col items-center justify-center text-white p-4">
@@ -571,6 +698,7 @@ export function ProtectedDashboard() {
             managerRole={managerRole}
             saveState={saveState}
             lastSavedAt={snapshot.lastSavedAt}
+            onExportFullExcel={handleExportFullExcel}
             onLogout={handleLogout}
           />
 
@@ -608,6 +736,15 @@ export function ProtectedDashboard() {
                 onCreateVehicle={handleCreateVehicle}
                 onUpdateVehicle={handleUpdateVehicle}
                 onDeleteVehicle={handleDeleteVehicle}
+              />
+            )}
+
+            {activeRoute === 'transport-trio' && (
+              <TrioTrackingView
+                vehicles={snapshot.vehicles}
+                trioConfig={snapshot.trioConfig || DEFAULT_TRIO_CONFIG}
+                onSyncTrio={handleSyncTrio}
+                onSaveTrioConfig={handleSaveTrioConfig}
               />
             )}
 

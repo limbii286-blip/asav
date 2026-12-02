@@ -9,6 +9,7 @@ import {
   AlertCircle,
   Info,
   LogOut,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { NavRoute, OperationalAlert, Shipment, SparePart, Vehicle } from '../../types';
 import { useLanguage } from '../../i18n/translations';
@@ -25,6 +26,7 @@ interface TopBarProps {
   managerRole: string;
   saveState: 'idle' | 'saving' | 'saved';
   lastSavedAt: string;
+  onExportFullExcel: () => void;
   onLogout: () => void;
 }
 
@@ -40,6 +42,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   managerRole,
   saveState,
   lastSavedAt,
+  onExportFullExcel,
   onLogout,
 }) => {
   const { lang, setLang, t } = useLanguage();
@@ -74,6 +77,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       'transport-shipments': `${t.nav.transport} / ${t.nav.transportShipments}`,
       'transport-fleet': `${t.nav.transport} / ${t.nav.transportFleet}`,
       'transport-routes': `${t.nav.transport} / ${t.nav.transportRoutes}`,
+      'transport-trio': `${t.nav.transport} / ${t.nav.transportTrio}`,
       payments: t.nav.payments,
       personnel: t.nav.personnel,
       insurance: t.nav.insurance,
@@ -215,6 +219,15 @@ export const TopBar: React.FC<TopBarProps> = ({
           <Calendar className="w-3.5 h-3.5 text-slate-300" />
           <span>{t.dateLabel}</span>
         </div>
+
+        <button
+          onClick={onExportFullExcel}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors"
+          title={t.excelReport}
+        >
+          <FileSpreadsheet className="w-3.5 h-3.5" />
+          <span className="hidden md:inline">{t.excelReport}</span>
+        </button>
 
         {/* TR | EN Language Switcher */}
         <div

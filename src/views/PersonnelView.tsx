@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Users, Truck, Wrench, Briefcase, Phone, Plus, Pencil, Trash2 } from 'lucide-react';
+import { Users, Truck, Wrench, Briefcase, Phone, Plus, Pencil, Trash2, FileSpreadsheet } from 'lucide-react';
 import { Personnel, PersonnelRole, PersonnelStatus } from '../types';
 import { useLanguage } from '../i18n/translations';
 import { KpiCard } from '../components/common/KpiCard';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
+import { exportSheetToExcel } from '../utils/excel';
 
 interface PersonnelViewProps {
   personnel: Personnel[];
@@ -127,13 +128,37 @@ export const PersonnelView: React.FC<PersonnelViewProps> = ({
               </button>
             ))}
           </div>
-          <button
-            onClick={openNew}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#A81B33] hover:bg-[#8E1529] text-white text-xs font-bold shadow-sm transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            {t.addNew}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() =>
+                exportSheetToExcel(
+                  'Personel',
+                  `ASAV-Personel-${new Date().toISOString().slice(0, 10)}.xlsx`,
+                  filtered.map((p) => ({
+                    'Ad Soyad': p.name,
+                    Görev: p.role,
+                    Telefon: p.phone,
+                    'Zimmetli Araç': p.assignedPlate,
+                    'Haftalık Takograf (sa)': p.weeklyDriveHours,
+                    SRC: p.srcExpiry,
+                    Psikoteknik: p.psikoteknikExpiry,
+                    Durum: p.status,
+                  }))
+                )
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              {t.exportExcel}
+            </button>
+            <button
+              onClick={openNew}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#A81B33] hover:bg-[#8E1529] text-white text-xs font-bold shadow-sm transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {t.addNew}
+            </button>
+          </div>
         </div>
 
         <div className="overflow-x-auto">

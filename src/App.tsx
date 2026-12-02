@@ -49,7 +49,9 @@ export function App() {
   const t = copy[lang];
 
   useEffect(() => {
+    const fallbackTimer = setTimeout(() => setAuthReady(true), 4000);
     const unsub = onAuthStateChanged(auth, (user) => {
+      clearTimeout(fallbackTimer);
       const ok = Boolean(user && user.uid === ADMIN_UID);
       if (user && !ok) {
         signOut(auth).catch(() => {});
@@ -64,7 +66,10 @@ export function App() {
         }
       }
     });
-    return () => unsub();
+    return () => {
+      clearTimeout(fallbackTimer);
+      unsub();
+    };
   }, []);
 
   const handleLogin = async (e: React.FormEvent) => {

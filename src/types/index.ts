@@ -5,6 +5,7 @@ export type NavRoute =
   | 'transport-shipments'
   | 'transport-fleet'
   | 'transport-routes'
+  | 'transport-trio'
   | 'payments'
   | 'personnel'
   | 'insurance'
@@ -59,6 +60,20 @@ export interface Vehicle {
   fuelAvgL100: number;
   currentLocation: string;
   assignedRoute: string;
+  lat?: number;
+  lng?: number;
+  speedKmh?: number;
+  ignition?: 'on' | 'idle' | 'off';
+  fuelLevelPct?: number;
+  lastSignalAt?: string;
+}
+
+export interface TrioConfig {
+  mode: 'demo' | 'live';
+  apiBaseUrl: string;
+  apiKey: string;
+  refreshIntervalSec: number;
+  lastSyncAt: string;
 }
 
 export interface Personnel {
@@ -199,6 +214,7 @@ export interface DashboardSnapshot {
   lastSavedAt: string;
   companyProfile: CompanyProfile;
   warningDaysThreshold: number;
+  trioConfig?: TrioConfig;
   shipments: Shipment[];
   vehicles: Vehicle[];
   personnel: Personnel[];

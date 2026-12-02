@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Landmark, CheckCircle2, Clock, RefreshCw, Plus, Pencil, Trash2 } from 'lucide-react';
+import { Landmark, CheckCircle2, Clock, RefreshCw, Plus, Pencil, Trash2, FileSpreadsheet } from 'lucide-react';
 import { TaxCategory, TaxSgkItem, TaxStatus } from '../types';
 import { formatTry, useLanguage } from '../i18n/translations';
 import { KpiCard } from '../components/common/KpiCard';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
+import { exportSheetToExcel } from '../utils/excel';
 
 interface TaxSgkViewProps {
   items: TaxSgkItem[];
@@ -126,13 +127,35 @@ export const TaxSgkView: React.FC<TaxSgkViewProps> = ({
                 : 'Track filing status from accountant preparation to treasury settlement'}
             </p>
           </div>
-          <button
-            onClick={openNew}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#A81B33] hover:bg-[#8E1529] text-white text-xs font-bold shadow-sm transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            {t.addNew}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() =>
+                exportSheetToExcel(
+                  'SSK Maliye',
+                  `ASAV-SSK-Maliye-${new Date().toISOString().slice(0, 10)}.xlsx`,
+                  items.map((x) => ({
+                    Kod: x.code,
+                    Açıklama: x.titleTr,
+                    Dönem: x.period,
+                    Vade: x.dueDate,
+                    'Tutar (₺)': x.amountTry,
+                    Durum: x.status,
+                  }))
+                )
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              {t.exportExcel}
+            </button>
+            <button
+              onClick={openNew}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#A81B33] hover:bg-[#8E1529] text-white text-xs font-bold shadow-sm transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {t.addNew}
+            </button>
+          </div>
         </div>
 
         <div className="overflow-x-auto">

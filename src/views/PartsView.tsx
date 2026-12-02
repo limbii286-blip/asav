@@ -10,6 +10,7 @@ import {
   Pencil,
   Trash2,
   RefreshCw,
+  FileSpreadsheet,
 } from 'lucide-react';
 import {
   NavRoute,
@@ -22,6 +23,7 @@ import {
 import { formatTry, useLanguage } from '../i18n/translations';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
+import { exportSheetToExcel } from '../utils/excel';
 
 interface PartsViewProps {
   activeSubRoute: 'parts-filters' | 'parts-mechanical' | 'parts-requests';
@@ -174,6 +176,28 @@ export const PartsView: React.FC<PartsViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={() =>
+              exportSheetToExcel(
+                'DAF Parca',
+                `ASAV-DAF-Parca-${new Date().toISOString().slice(0, 10)}.xlsx`,
+                visibleParts.map((p) => ({
+                  'DAF Kodu': p.sku,
+                  'Parça Adı': p.nameTr,
+                  Kategori: p.category,
+                  'Uyumlu Seri': p.compatibleModels,
+                  Raf: p.binLocation,
+                  Stok: p.stock,
+                  'Min Stok': p.minStock,
+                  'Birim Fiyat (₺)': p.unitPriceTry,
+                }))
+              )
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            {t.exportExcel}
+          </button>
           {activeSubRoute !== 'parts-requests' && (
             <button
               onClick={openNewPart}

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Truck, Map, PackageCheck, Plus, Search, MapPin, Gauge, Pencil, Trash2 } from 'lucide-react';
+import { Truck, Map, PackageCheck, Plus, Search, MapPin, Gauge, Pencil, Trash2, Radio, FileSpreadsheet } from 'lucide-react';
 import {
   NavRoute,
   RouteCorridor,
@@ -11,6 +11,7 @@ import {
 import { formatTry, useLanguage } from '../i18n/translations';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
+import { exportSheetToExcel } from '../utils/excel';
 
 interface TransportViewProps {
   activeSubRoute: 'transport-shipments' | 'transport-fleet' | 'transport-routes';
@@ -160,9 +161,59 @@ export const TransportView: React.FC<TransportViewProps> = ({
             <Map className="w-4 h-4" />
             {t.nav.transportRoutes}
           </button>
+          <button
+            onClick={() => onNavigate('transport-trio')}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors"
+          >
+            <Radio className="w-4 h-4 text-emerald-600" />
+            {t.nav.transportTrio}
+          </button>
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => {
+              if (activeSubRoute === 'transport-fleet') {
+                exportSheetToExcel(
+                  'Filo Araçları',
+                  `ASAV-Filo-${new Date().toISOString().slice(0, 10)}.xlsx`,
+                  filteredVehicles.map((v) => ({
+                    Plaka: v.plate,
+                    Dorse: v.trailerPlate,
+                    Model: v.model,
+                    Yıl: v.year,
+                    Şoför: v.driverName,
+                    Durum: v.status,
+                    Kilometre: v.odometerKm,
+                    'Sonraki Bakım': v.nextServiceKm,
+                    'Ort. Yakıt': v.fuelAvgL100,
+                    Konum: v.currentLocation,
+                  }))
+                );
+              } else {
+                exportSheetToExcel(
+                  'Seferler',
+                  `ASAV-Seferler-${new Date().toISOString().slice(0, 10)}.xlsx`,
+                  filteredShipments.map((s) => ({
+                    'Sefer No': s.id,
+                    Plaka: s.plate,
+                    Şoför: s.driverName,
+                    Çıkış: s.origin,
+                    Varış: s.destination,
+                    Yük: s.cargo,
+                    'Tonaj (t)': s.weightTons,
+                    'İlerleme (%)': s.progressPct,
+                    'Navlun (₺)': s.freightAmountTry,
+                    Durum: s.status,
+                  }))
+                );
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            {t.exportExcel}
+          </button>
           {activeSubRoute === 'transport-fleet' && (
             <button
               onClick={openNewVehicleModal}

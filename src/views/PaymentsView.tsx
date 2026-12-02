@@ -8,6 +8,7 @@ import {
   Plus,
   Pencil,
   Trash2,
+  FileSpreadsheet,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -29,6 +30,7 @@ import { formatTry, useLanguage } from '../i18n/translations';
 import { KpiCard } from '../components/common/KpiCard';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
+import { exportSheetToExcel } from '../utils/excel';
 
 interface PaymentsViewProps {
   payments: PaymentItem[];
@@ -227,13 +229,36 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
             ))}
           </div>
 
-          <button
-            onClick={openNew}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#A81B33] hover:bg-[#8E1529] text-white text-xs font-bold shadow-sm transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            {t.addNew}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() =>
+                exportSheetToExcel(
+                  'Ödemeler',
+                  `ASAV-Odemeler-${new Date().toISOString().slice(0, 10)}.xlsx`,
+                  filtered.map((p) => ({
+                    'Fatura No': p.invoiceNo,
+                    Cari: p.counterparty,
+                    Kategori: p.category,
+                    Yön: p.direction === 'receivable' ? 'Alacak' : 'Ödeme',
+                    Vade: p.dueDate,
+                    'Tutar (₺)': p.amountTry,
+                    Durum: p.status,
+                  }))
+                )
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              {t.exportExcel}
+            </button>
+            <button
+              onClick={openNew}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#A81B33] hover:bg-[#8E1529] text-white text-xs font-bold shadow-sm transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {t.addNew}
+            </button>
+          </div>
         </div>
 
         <div className="overflow-x-auto">

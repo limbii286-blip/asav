@@ -7,11 +7,13 @@ import {
   Plus,
   Pencil,
   Trash2,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { ComplianceItem, ComplianceType } from '../types';
 import { formatTry, useLanguage } from '../i18n/translations';
 import { KpiCard } from '../components/common/KpiCard';
 import { Modal } from '../components/common/Modal';
+import { exportSheetToExcel } from '../utils/excel';
 
 interface InsuranceViewProps {
   items: ComplianceItem[];
@@ -141,13 +143,38 @@ export const InsuranceView: React.FC<InsuranceViewProps> = ({
               </button>
             ))}
           </div>
-          <button
-            onClick={openNew}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#A81B33] hover:bg-[#8E1529] text-white text-xs font-bold shadow-sm transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            {t.addNew}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() =>
+                exportSheetToExcel(
+                  'Sigorta Muayene',
+                  `ASAV-Sigorta-Muayene-${new Date().toISOString().slice(0, 10)}.xlsx`,
+                  sorted.map((c) => ({
+                    Plaka: c.plate,
+                    Model: c.vehicleModel,
+                    Tür: c.type,
+                    Kurum: c.provider,
+                    'Poliçe No': c.policyNo,
+                    'Bitiş Tarihi': c.expiryDate,
+                    'Kalan Gün': c.daysRemaining,
+                    'Tutar (₺)': c.annualCostTry,
+                    'Planlı': c.renewalScheduled ? 'Evet' : 'Hayır',
+                  }))
+                )
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              {t.exportExcel}
+            </button>
+            <button
+              onClick={openNew}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#A81B33] hover:bg-[#8E1529] text-white text-xs font-bold shadow-sm transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {t.addNew}
+            </button>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
