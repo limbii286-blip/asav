@@ -101,9 +101,9 @@ export const TrioTrackingView: React.FC<TrioTrackingViewProps> = ({
       zoom: 6,
       zoomControl: true,
     });
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap',
-      maxZoom: 18,
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      maxZoom: 19,
     }).addTo(map);
     const layer = L.layerGroup().addTo(map);
     mapRef.current = map;
