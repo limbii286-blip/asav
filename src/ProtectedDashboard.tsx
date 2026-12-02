@@ -43,6 +43,12 @@ import { exportFullOperationsWorkbook } from './utils/excel';
 import { ImportEntityType } from './utils/excelImport';
 import type { DataAnalysisResult } from './utils/aiDataEngine';
 import { enrichVehicleTelemetry } from './utils/trioTelemetry';
+import {
+  authenticateTrio,
+  DEFAULT_TRIO_BASE_URL,
+  fetchTrioLatestLocations,
+  normalizeTrioBaseUrl,
+} from './utils/trioApi';
 import { CheckCircle2, Lock, Megaphone, Trash2, X } from 'lucide-react';
 
 const TrioTrackingView = lazy(() =>
@@ -67,8 +73,10 @@ const FuelTrackingView = lazy(() =>
 
 const DEFAULT_TRIO_CONFIG: TrioConfig = {
   mode: 'demo',
-  apiBaseUrl: 'https://api.triomobil.com/v1/vehicles/locations',
+  apiBaseUrl: DEFAULT_TRIO_BASE_URL,
   apiKey: '',
+  username: '',
+  password: '',
   refreshIntervalSec: 30,
   lastSyncAt: new Date().toISOString(),
 };
@@ -691,55 +699,97 @@ export function ProtectedDashboard() {
     const current = snapshotRef.current;
     const cfg = current.trioConfig || DEFAULT_TRIO_CONFIG;
 
-    if (cfg.mode === 'live' && cfg.apiBaseUrl && cfg.apiKey) {
-      try {
-        const res = await fetch(cfg.apiBaseUrl, {
-          headers: { Authorization: `Bearer ${cfg.apiKey}` },
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const payload = (await res.json()) as Array<{
-          plate?: string;
-          lat?: number;
-          lng?: number;
-          speed?: number;
-          odometer?: number;
-        }>;
-        const mapByPlate = new Map(
-          (Array.isArray(payload) ? payload : []).map((item) => [
-            String(item.plate || '').trim(),
-            item,
-          ])
-        );
-        const updatedVehicles = current.vehicles.map((v) => {
-          const live = mapByPlate.get(v.plate);
-          if (!live) return v;
-          return {
-            ...v,
-            lat: live.lat ?? v.lat,
-            lng: live.lng ?? v.lng,
-            speedKmh: live.speed ?? v.speedKmh,
-            odometerKm: live.odometer ?? v.odometerKm,
-            lastSignalAt: new Date().toLocaleTimeString('tr-TR', {
-              hour: '2-digit',
-              minute: '2-digit',
-            }),
-          };
-        });
-        await persistSnapshot({
-          ...current,
-          vehicles: updatedVehicles,
-          trioConfig: { ...cfg, lastSyncAt: new Date().toISOString() },
-        });
-        notify(lang === 'tr' ? 'Trio Mobil canlı verileri eşitlendi.' : 'Trio Mobil live telemetry synced.');
-        return;
-      } catch {
+    if (cfg.mode === 'live') {
+      const baseUrl = normalizeTrioBaseUrl(cfg.apiBaseUrl);
+      let token = (cfg.apiKey || '').trim();
+
+      if (!token && cfg.username?.trim() && cfg.password?.trim()) {
+        const authRes = await authenticateTrio(baseUrl, cfg.username, cfg.password);
+        if (!authRes.ok || !authRes.token) {
+          notify(
+            lang === 'tr'
+              ? `Trio Mobil giriş hatası: ${authRes.detail || 'Bilgileri kontrol edin.'}`
+              : `Trio auth failed: ${authRes.detail || 'Check credentials.'}`
+          );
+          return;
+        }
+        token = authRes.token;
+      }
+
+      if (!token) {
         notify(
           lang === 'tr'
-            ? 'Canlı Trio API yanıt vermedi; CORS veya anahtar kontrol edin.'
-            : 'Live Trio API unreachable; check CORS or API key.'
+            ? 'Canlı mod için Trio Mobil kullanıcı adı/şifre veya Token girin.'
+            : 'Enter Trio Mobil credentials or Token for live mode.'
         );
         return;
       }
+
+      let locRes = await fetchTrioLatestLocations(baseUrl, token);
+      if (!locRes.ok && locRes.status === 401 && cfg.username?.trim() && cfg.password?.trim()) {
+        const reAuth = await authenticateTrio(baseUrl, cfg.username, cfg.password);
+        if (reAuth.ok && reAuth.token) {
+          token = reAuth.token;
+          locRes = await fetchTrioLatestLocations(baseUrl, token);
+        }
+      }
+
+      if (!locRes.ok || !locRes.items) {
+        notify(
+          lang === 'tr'
+            ? `Trio API yanıt vermedi (${locRes.status || 'Ağ'}): ${locRes.detail || 'CORS veya yetki kontrol edin.'}`
+            : `Live Trio API unreachable: ${locRes.detail || 'Check CORS or token.'}`
+        );
+        return;
+      }
+
+      const normPlate = (p?: string) => String(p || '').replace(/\s+/g, '').toUpperCase();
+      const mapByPlate = new Map(
+        locRes.items
+          .filter((item) => item.vehicle?.licensePlate)
+          .map((item) => [normPlate(item.vehicle.licensePlate), item])
+      );
+
+      let matchedCount = 0;
+      const updatedVehicles = current.vehicles.map((v) => {
+        const live = mapByPlate.get(normPlate(v.plate));
+        if (!live) return v;
+        matchedCount += 1;
+        const speed = typeof live.speed === 'number' ? live.speed : v.speedKmh || 0;
+        const ign: Vehicle['ignition'] =
+          speed > 3 ? 'on' : live.ignition === 'ON' ? 'idle' : 'off';
+        const signalTime = live.ts
+          ? new Date(live.ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
+          : new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+        return {
+          ...v,
+          lat: live.location?.lat ?? v.lat,
+          lng: live.location?.lon ?? v.lng,
+          currentLocation: live.location?.address || v.currentLocation,
+          speedKmh: speed,
+          odometerKm: typeof live.mileage === 'number' ? live.mileage : v.odometerKm,
+          ignition: ign,
+          status: speed > 3 ? ('on_road' as const) : v.status === 'maintenance' ? ('maintenance' as const) : ('idle' as const),
+          lastSignalAt: signalTime,
+        };
+      });
+
+      await persistSnapshot({
+        ...current,
+        vehicles: updatedVehicles,
+        trioConfig: {
+          ...cfg,
+          apiBaseUrl: baseUrl,
+          apiKey: token,
+          lastSyncAt: new Date().toISOString(),
+        },
+      });
+      notify(
+        lang === 'tr'
+          ? `Trio Mobil canlı verileri eşitlendi (${matchedCount}/${locRes.items.length} araç).`
+          : `Trio Mobil live telemetry synced (${matchedCount} vehicles).`
+      );
+      return;
     }
 
     // Demo telemetry refresh

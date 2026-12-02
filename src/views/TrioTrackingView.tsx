@@ -11,6 +11,7 @@ import {
   Fuel,
   MapPin,
   Power,
+  Wifi,
 } from 'lucide-react';
 import { TrioConfig, Vehicle } from '../types';
 import { useLanguage } from '../i18n/translations';
@@ -18,6 +19,11 @@ import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
 import { exportSheetToExcel } from '../utils/excel';
 import { enrichVehicleTelemetry } from '../utils/trioTelemetry';
+import {
+  DEFAULT_TRIO_BASE_URL,
+  normalizeTrioBaseUrl,
+  testTrioConnection,
+} from '../utils/trioApi';
 
 interface TrioTrackingViewProps {
   vehicles: Vehicle[];
@@ -42,9 +48,16 @@ export const TrioTrackingView: React.FC<TrioTrackingViewProps> = ({
   const [syncing, setSyncing] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [cfgForm, setCfgForm] = useState<TrioConfig>(trioConfig);
+  const [testingTrio, setTestingTrio] = useState(false);
+  const [trioTestResult, setTrioTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
 
   useEffect(() => {
-    setCfgForm(trioConfig);
+    setCfgForm({
+      ...trioConfig,
+      apiBaseUrl: normalizeTrioBaseUrl(trioConfig.apiBaseUrl),
+      username: trioConfig.username || '',
+      password: trioConfig.password || '',
+    });
   }, [trioConfig]);
 
   const enriched = useMemo(() => vehicles.map(enrichVehicleTelemetry), [vehicles]);
@@ -329,10 +342,17 @@ export const TrioTrackingView: React.FC<TrioTrackingViewProps> = ({
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            await onSaveTrioConfig(cfgForm);
+            const hasCreds = Boolean(
+              cfgForm.apiKey?.trim() || (cfgForm.username?.trim() && cfgForm.password?.trim())
+            );
+            await onSaveTrioConfig({
+              ...cfgForm,
+              apiBaseUrl: normalizeTrioBaseUrl(cfgForm.apiBaseUrl),
+              mode: hasCreds ? cfgForm.mode : 'demo',
+            });
             setSettingsOpen(false);
           }}
-          className="space-y-4 text-xs"
+          className="space-y-3.5 text-xs"
         >
           <div>
             <label className="block font-bold text-slate-700 mb-1">
@@ -343,7 +363,7 @@ export const TrioTrackingView: React.FC<TrioTrackingViewProps> = ({
               onChange={(e) =>
                 setCfgForm({ ...cfgForm, mode: e.target.value as 'demo' | 'live' })
               }
-              className="w-full border border-slate-300 rounded-lg px-3 py-2"
+              className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
             >
               <option value="demo">
                 {lang === 'tr' ? 'Demo / Simülasyon Telemetri' : 'Demo / Simulated Telemetry'}
@@ -354,41 +374,138 @@ export const TrioTrackingView: React.FC<TrioTrackingViewProps> = ({
             </select>
           </div>
           <div>
-            <label className="block font-bold text-slate-700 mb-1">Trio API Endpoint URL</label>
+            <label className="block font-bold text-slate-700 mb-1">Trio API Base URL</label>
             <input
               type="url"
               value={cfgForm.apiBaseUrl}
               onChange={(e) => setCfgForm({ ...cfgForm, apiBaseUrl: e.target.value })}
-              placeholder="https://api.triomobil.com/v1/vehicles/locations"
+              placeholder={DEFAULT_TRIO_BASE_URL}
               className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
             />
           </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">
+                Trio Mobil Kullanıcı Adı
+              </label>
+              <input
+                type="text"
+                value={cfgForm.username || ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setCfgForm({
+                    ...cfgForm,
+                    username: val,
+                    mode: val.trim() ? 'live' : cfgForm.mode,
+                  });
+                }}
+                placeholder="kullanici_adi"
+                className="w-full border border-slate-300 rounded-lg px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">Trio Mobil Şifre</label>
+              <input
+                type="password"
+                value={cfgForm.password || ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setCfgForm({
+                    ...cfgForm,
+                    password: val,
+                    mode: val.trim() ? 'live' : cfgForm.mode,
+                  });
+                }}
+                placeholder="••••••"
+                className="w-full border border-slate-300 rounded-lg px-3 py-2"
+              />
+            </div>
+          </div>
           <div>
             <label className="block font-bold text-slate-700 mb-1">
-              Trio API Key / Bearer Token
+              veya Hazır Authorization Token (UUID)
             </label>
             <input
               type="password"
               value={cfgForm.apiKey}
-              onChange={(e) => setCfgForm({ ...cfgForm, apiKey: e.target.value })}
-              placeholder="Trio Mobil panelinden alınan anahtar"
+              onChange={(e) => {
+                const val = e.target.value;
+                setCfgForm({
+                  ...cfgForm,
+                  apiKey: val,
+                  mode: val.trim() ? 'live' : cfgForm.mode,
+                });
+              }}
+              placeholder="Trio /auth ile otomatik alınır veya buraya yapıştırın"
               className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
             />
           </div>
-          <div className="flex justify-end gap-2 pt-2">
+
+          {trioTestResult && (
+            <div
+              className={`p-2.5 rounded-lg border font-semibold ${
+                trioTestResult.ok
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : 'bg-red-50 border-red-200 text-red-700'
+              }`}
+            >
+              {trioTestResult.msg}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
             <button
               type="button"
-              onClick={() => setSettingsOpen(false)}
-              className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold"
+              disabled={testingTrio}
+              onClick={async () => {
+                setTestingTrio(true);
+                const res = await testTrioConnection({
+                  baseUrl: cfgForm.apiBaseUrl,
+                  username: cfgForm.username,
+                  password: cfgForm.password,
+                  apiKey: cfgForm.apiKey,
+                });
+                if (res.ok && res.token) {
+                  setCfgForm((prev) => ({
+                    ...prev,
+                    mode: 'live',
+                    apiKey: res.token!,
+                    apiBaseUrl: normalizeTrioBaseUrl(prev.apiBaseUrl),
+                  }));
+                }
+                setTrioTestResult({
+                  ok: res.ok,
+                  msg: lang === 'tr' ? res.messageTr : res.messageEn,
+                });
+                setTestingTrio(false);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0B2147] font-bold"
             >
-              {t.actions.cancel}
+              <Wifi className="w-3.5 h-3.5" />
+              {testingTrio
+                ? lang === 'tr'
+                  ? 'Test Ediliyor...'
+                  : 'Testing...'
+                : lang === 'tr'
+                ? 'Bağlantıyı Test Et'
+                : 'Test Connection'}
             </button>
-            <button
-              type="submit"
-              className="px-4 py-2 rounded-lg bg-[#0B2147] hover:bg-[#13346B] text-white font-bold"
-            >
-              {t.actions.save}
-            </button>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(false)}
+                className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold"
+              >
+                {t.actions.cancel}
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-lg bg-[#0B2147] hover:bg-[#13346B] text-white font-bold"
+              >
+                {t.actions.save}
+              </button>
+            </div>
           </div>
         </form>
       </Modal>

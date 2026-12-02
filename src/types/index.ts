@@ -76,6 +76,8 @@ export interface TrioConfig {
   mode: 'demo' | 'live';
   apiBaseUrl: string;
   apiKey: string;
+  username?: string;
+  password?: string;
   refreshIntervalSec: number;
   lastSyncAt: string;
 }
