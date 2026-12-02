@@ -60,8 +60,6 @@ export const FuelTrackingView: React.FC<FuelTrackingViewProps> = ({
       date: string;
       plate: string;
       driver: string;
-      firm: string;
-      route: string;
       fuelTry: number;
       note: string;
     }> = [];
@@ -74,8 +72,8 @@ export const FuelTrackingView: React.FC<FuelTrackingViewProps> = ({
           q &&
           !t.tractorPlate.toLocaleLowerCase('tr-TR').includes(q) &&
           !t.driver.toLocaleLowerCase('tr-TR').includes(q) &&
-          !t.firm.toLocaleLowerCase('tr-TR').includes(q) &&
-          !t.route.toLocaleLowerCase('tr-TR').includes(q)
+          !t.date.toLocaleLowerCase('tr-TR').includes(q) &&
+          !(t.note || '').toLocaleLowerCase('tr-TR').includes(q)
         ) {
           return;
         }
@@ -85,8 +83,6 @@ export const FuelTrackingView: React.FC<FuelTrackingViewProps> = ({
           date: t.date,
           plate: t.tractorPlate,
           driver: t.driver,
-          firm: t.firm,
-          route: t.route,
           fuelTry: t.fuel,
           note: t.note,
         });
@@ -223,7 +219,7 @@ export const FuelTrackingView: React.FC<FuelTrackingViewProps> = ({
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Plaka, firma, rota..."
+                placeholder="Plaka, şoför, tarih veya not..."
                 className="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg"
               />
             </div>
@@ -249,8 +245,6 @@ export const FuelTrackingView: React.FC<FuelTrackingViewProps> = ({
                     TARİH: e.date,
                     PLAKA: e.plate,
                     ŞOFÖR: e.driver,
-                    FİRMA: e.firm,
-                    ROTA: e.route,
                     'YAKIT TUTARI (₺)': e.fuelTry,
                     NOT: e.note,
                   }))
@@ -271,8 +265,6 @@ export const FuelTrackingView: React.FC<FuelTrackingViewProps> = ({
                 <th className="py-2.5 px-3 font-bold">TARİH</th>
                 <th className="py-2.5 px-3 font-bold">PLAKA</th>
                 <th className="py-2.5 px-3 font-bold">ŞOFÖR</th>
-                <th className="py-2.5 px-3 font-bold">FİRMA</th>
-                <th className="py-2.5 px-3 font-bold">ROTA</th>
                 <th className="py-2.5 px-3 font-bold text-right">YAKIT TUTARI</th>
                 <th className="py-2.5 px-3 font-bold">NOT</th>
               </tr>
@@ -283,8 +275,6 @@ export const FuelTrackingView: React.FC<FuelTrackingViewProps> = ({
                   <td className="py-2 px-3 whitespace-nowrap">{e.date}</td>
                   <td className="py-2 px-3 font-bold text-[#0B2147] whitespace-nowrap">{e.plate}</td>
                   <td className="py-2 px-3 whitespace-nowrap">{e.driver}</td>
-                  <td className="py-2 px-3 font-semibold whitespace-nowrap">{e.firm}</td>
-                  <td className="py-2 px-3 whitespace-nowrap">{e.route}</td>
                   <td className="py-2 px-3 text-right font-bold text-[#A81B33] tabular-nums whitespace-nowrap">
                     {formatTry(e.fuelTry)}
                   </td>

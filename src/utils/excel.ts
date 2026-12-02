@@ -896,8 +896,6 @@ export function buildFullOperationsWorkbook(
           TARİH: t.date,
           PLAKA: t.tractorPlate,
           ŞOFÖR: t.driver,
-          FİRMA: t.firm,
-          ROTA: t.route,
           'YAKIT TUTARI (₺)': t.fuel,
           NOT: t.note || '—',
         });
@@ -912,8 +910,6 @@ export function buildFullOperationsWorkbook(
         TARİH: p.dueDate,
         PLAKA: '—',
         ŞOFÖR: '—',
-        FİRMA: p.counterparty,
-        ROTA: p.invoiceNo,
         'YAKIT TUTARI (₺)': p.amountTry,
         NOT: trPaymentStatus(p.status),
       });
