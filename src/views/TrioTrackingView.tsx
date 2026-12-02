@@ -50,6 +50,7 @@ export const TrioTrackingView: React.FC<TrioTrackingViewProps> = ({
   const [cfgForm, setCfgForm] = useState<TrioConfig>(trioConfig);
   const [testingTrio, setTestingTrio] = useState(false);
   const [trioTestResult, setTrioTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
+  const autoSyncedRef = useRef(false);
 
   useEffect(() => {
     setCfgForm({
@@ -59,6 +60,18 @@ export const TrioTrackingView: React.FC<TrioTrackingViewProps> = ({
       password: trioConfig.password || '',
     });
   }, [trioConfig]);
+
+  useEffect(() => {
+    if (autoSyncedRef.current) return;
+    const hasCreds = Boolean(
+      trioConfig.apiKey?.trim() || (trioConfig.username?.trim() && trioConfig.password?.trim())
+    );
+    if (trioConfig.mode === 'live' && hasCreds) {
+      autoSyncedRef.current = true;
+      setSyncing(true);
+      onSyncTrio().finally(() => setSyncing(false));
+    }
+  }, [trioConfig.mode, trioConfig.apiKey, trioConfig.username, trioConfig.password, onSyncTrio]);
 
   const enriched = useMemo(() => vehicles.map(enrichVehicleTelemetry), [vehicles]);
 
@@ -345,15 +358,23 @@ export const TrioTrackingView: React.FC<TrioTrackingViewProps> = ({
             const hasCreds = Boolean(
               cfgForm.apiKey?.trim() || (cfgForm.username?.trim() && cfgForm.password?.trim())
             );
+            const nextMode = hasCreds ? cfgForm.mode : 'demo';
             await onSaveTrioConfig({
               ...cfgForm,
               apiBaseUrl: normalizeTrioBaseUrl(cfgForm.apiBaseUrl),
-              mode: hasCreds ? cfgForm.mode : 'demo',
+              mode: nextMode,
             });
             setSettingsOpen(false);
+            if (hasCreds && nextMode === 'live') {
+              handleSync();
+            }
           }}
           className="space-y-3.5 text-xs"
         >
+          <div className="p-2.5 rounded-lg bg-blue-50 border border-blue-200 text-[#0B2147] text-[11px] font-medium leading-relaxed">
+            Kullanıcı adı, şifre ve oturum anahtarınız buluta kalıcı olarak kaydedilir. Siteye her
+            girişinizde tekrar sorulmaz; oturum süresi dolduğunda arka planda otomatik yenilenir.
+          </div>
           <div>
             <label className="block font-bold text-slate-700 mb-1">
               {lang === 'tr' ? 'Çalışma Modu' : 'Connection Mode'}
