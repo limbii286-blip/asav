@@ -7,6 +7,7 @@ import {
   ShieldCheck,
   Landmark,
   Wrench,
+  Sparkles,
   Settings,
   ChevronRight,
   ChevronDown,
@@ -292,8 +293,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
         </div>
 
-        {/* Ayarlar */}
-        <div className="pt-2 border-t border-white/10 mt-2">
+        {/* Veri Yükleme & AI */}
+        <div className="pt-2 border-t border-white/10 mt-2 space-y-1">
+          <button
+            onClick={() => handleNav('data-hub')}
+            className={navItemClass(activeRoute === 'data-hub')}
+          >
+            <span className="flex items-center gap-3">
+              <Sparkles className="w-4 h-4 shrink-0 text-emerald-400" />
+              <span>{t.nav.dataHub}</span>
+            </span>
+            <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+              AI
+            </span>
+          </button>
+
+          {/* Ayarlar */}
           <button
             onClick={() => handleNav('settings')}
             className={navItemClass(activeRoute === 'settings')}

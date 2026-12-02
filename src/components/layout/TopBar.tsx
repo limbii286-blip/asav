@@ -113,6 +113,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       'parts-filters': `${t.nav.parts} / ${t.nav.partsFilters}`,
       'parts-mechanical': `${t.nav.parts} / ${t.nav.partsMechanical}`,
       'parts-requests': `${t.nav.parts} / ${t.nav.partsRequests}`,
+      'data-hub': t.nav.dataHub,
       settings: t.nav.settings,
     };
     return map[activeRoute];

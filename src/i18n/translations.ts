@@ -39,6 +39,7 @@ export const translations = {
       partsFilters: 'Filtre Değişim Parçaları',
       partsMechanical: 'Fren, Motor & Yürüyen',
       partsRequests: 'Stok & Bakım Talepleri',
+      dataHub: 'Veri Yükleme & AI',
       settings: 'Ayarlar',
     },
     dashboard: {
@@ -214,6 +215,7 @@ export const translations = {
       partsFilters: 'Filter Replacement Parts',
       partsMechanical: 'Brake, Engine & Drivetrain',
       partsRequests: 'Stock & Workshop Requests',
+      dataHub: 'Data Hub & AI',
       settings: 'Settings',
     },
     dashboard: {

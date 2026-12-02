@@ -4,6 +4,7 @@ import { signOut } from 'firebase/auth';
 import { auth } from './firebase';
 import { db } from './firestoreClient';
 import {
+  AiConfig,
   CompanyProfile,
   ComplianceItem,
   DashboardSnapshot,
@@ -35,11 +36,16 @@ import { SlideOver } from './components/common/SlideOver';
 import { Modal } from './components/common/Modal';
 import { StatusBadge } from './components/common/StatusBadge';
 import { exportFullOperationsWorkbook } from './utils/excel';
+import { ImportEntityType } from './utils/excelImport';
 import { enrichVehicleTelemetry } from './utils/trioTelemetry';
 import { CheckCircle2, Lock, Trash2 } from 'lucide-react';
 
 const TrioTrackingView = lazy(() =>
   import('./views/TrioTrackingView').then((m) => ({ default: m.TrioTrackingView }))
+);
+
+const DataHubView = lazy(() =>
+  import('./views/DataHubView').then((m) => ({ default: m.DataHubView }))
 );
 
 const DEFAULT_TRIO_CONFIG: TrioConfig = {
@@ -48,6 +54,12 @@ const DEFAULT_TRIO_CONFIG: TrioConfig = {
   apiKey: '',
   refreshIntervalSec: 30,
   lastSyncAt: new Date().toISOString(),
+};
+
+const DEFAULT_AI_CONFIG: AiConfig = {
+  enabled: false,
+  geminiApiKey: '',
+  model: 'gemini-2.5-flash',
 };
 
 export function ProtectedDashboard() {
@@ -787,6 +799,29 @@ export function ProtectedDashboard() {
     );
   };
 
+  const handleSaveAiConfig = async (cfg: AiConfig) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({
+      ...snapshotRef.current,
+      aiConfig: cfg,
+    });
+    notify(lang === 'tr' ? 'AI API ayarları kaydedildi.' : 'AI API settings saved.');
+  };
+
+  const handleCommitDataHubImport = async (
+    target: ImportEntityType,
+    items: Record<string, unknown>[],
+    mode: 'append' | 'replace'
+  ) => {
+    if (target === 'shipments') await handleImportShipments(items as unknown as Shipment[], mode);
+    else if (target === 'vehicles') await handleImportVehicles(items as unknown as Vehicle[], mode);
+    else if (target === 'payments') await handleImportPayments(items as unknown as PaymentItem[], mode);
+    else if (target === 'personnel') await handleImportPersonnel(items as unknown as Personnel[], mode);
+    else if (target === 'compliance') await handleImportCompliance(items as unknown as ComplianceItem[], mode);
+    else if (target === 'taxSgk') await handleImportTaxSgk(items as unknown as TaxSgkItem[], mode);
+    else if (target === 'parts') await handleImportParts(items as unknown as SparePart[], mode);
+  };
+
   const handleExportFullExcel = () => {
     if (!snapshotRef.current) return;
     exportFullOperationsWorkbook(snapshotRef.current, lang);
@@ -969,6 +1004,32 @@ export function ProtectedDashboard() {
                 onDeletePartRequest={handleDeletePartRequest}
                 onImportParts={handleImportParts}
               />
+            )}
+
+            {activeRoute === 'data-hub' && (
+              <Suspense
+                fallback={
+                  <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+                    {lang === 'tr' ? 'Veri merkezi yükleniyor...' : 'Loading Data Hub...'}
+                  </div>
+                }
+              >
+                <DataHubView
+                  counts={{
+                    shipments: snapshot.shipments.length,
+                    vehicles: snapshot.vehicles.length,
+                    payments: snapshot.payments.length,
+                    personnel: snapshot.personnel.length,
+                    compliance: snapshot.compliance.length,
+                    taxSgk: snapshot.taxSgk.length,
+                    parts: snapshot.parts.length,
+                  }}
+                  aiConfig={snapshot.aiConfig || DEFAULT_AI_CONFIG}
+                  onCommitImport={handleCommitDataHubImport}
+                  onSaveAiConfig={handleSaveAiConfig}
+                  onNavigate={setActiveRoute}
+                />
+              </Suspense>
             )}
 
             {activeRoute === 'settings' && (

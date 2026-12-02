@@ -13,6 +13,7 @@ export type NavRoute =
   | 'parts-filters'
   | 'parts-mechanical'
   | 'parts-requests'
+  | 'data-hub'
   | 'settings';
 
 export type ShipmentStatus = 'in_transit' | 'loading' | 'customs' | 'delayed' | 'delivered';
@@ -74,6 +75,12 @@ export interface TrioConfig {
   apiKey: string;
   refreshIntervalSec: number;
   lastSyncAt: string;
+}
+
+export interface AiConfig {
+  enabled: boolean;
+  geminiApiKey: string;
+  model: string;
 }
 
 export interface Personnel {
@@ -215,6 +222,7 @@ export interface DashboardSnapshot {
   companyProfile: CompanyProfile;
   warningDaysThreshold: number;
   trioConfig?: TrioConfig;
+  aiConfig?: AiConfig;
   shipments: Shipment[];
   vehicles: Vehicle[];
   personnel: Personnel[];
