@@ -1,7 +1,9 @@
 import {
   AiConfig,
+  CategoryLabelOverrides,
   ComplianceItem,
   ComplianceType,
+  CustomCategory,
   Language,
   PartCategory,
   PaymentCategory,
@@ -27,7 +29,15 @@ import {
   parseTrNumber,
 } from './excelImport';
 
+export type DataHubActionType =
+  | 'import_standard'
+  | 'rename_category'
+  | 'rename_and_import'
+  | 'create_custom_category'
+  | 'append_custom_category';
+
 export interface DataAnalysisResult {
+  action: DataHubActionType;
   target: ImportEntityType;
   confidence: 'high' | 'medium';
   mode: 'append' | 'replace';
@@ -37,7 +47,33 @@ export interface DataAnalysisResult {
   items: Record<string, unknown>[];
   appliedRules: string[];
   skippedRows: number;
+  renameNavKey?: string;
+  renameOldLabel?: string;
+  renameNewLabel?: string;
+  customCategoryId?: string;
+  customCategoryName?: string;
+  customColumns?: string[];
+  customRows?: Array<Record<string, string>>;
 }
+
+export const RENAMABLE_NAV_KEYS: Array<{
+  key: string;
+  defaultTr: string;
+  defaultEn: string;
+  targetEntity?: ImportEntityType;
+}> = [
+  { key: 'transportShipments', defaultTr: 'Aktif Seferler & Yükler', defaultEn: 'Active Shipments & Loads', targetEntity: 'shipments' },
+  { key: 'transportFleet', defaultTr: 'Filo & Araç Durumu', defaultEn: 'Fleet & Vehicle Status', targetEntity: 'vehicles' },
+  { key: 'transportRoutes', defaultTr: 'Rotalar & Sevkiyat Takvimi', defaultEn: 'Routes & Dispatch Schedule' },
+  { key: 'transportTrio', defaultTr: 'Trio Araç Takip', defaultEn: 'Trio GPS Tracking' },
+  { key: 'payments', defaultTr: 'Ödemeler', defaultEn: 'Payments & Ledger', targetEntity: 'payments' },
+  { key: 'personnel', defaultTr: 'Personel', defaultEn: 'Personnel', targetEntity: 'personnel' },
+  { key: 'insurance', defaultTr: 'Sigorta - Muayene', defaultEn: 'Insurance & Inspection', targetEntity: 'compliance' },
+  { key: 'taxSgk', defaultTr: 'SSK - Maliye', defaultEn: 'SGK & Tax Office', targetEntity: 'taxSgk' },
+  { key: 'partsFilters', defaultTr: 'Filtre Değişim Parçaları', defaultEn: 'Filter Replacement Parts', targetEntity: 'parts' },
+  { key: 'partsMechanical', defaultTr: 'Fren, Motor & Yürüyen', defaultEn: 'Brake, Engine & Drivetrain', targetEntity: 'parts' },
+  { key: 'partsRequests', defaultTr: 'Stok & Bakım Talepleri', defaultEn: 'Stock & Workshop Requests' },
+];
 
 interface ExtractedRules {
   mode: 'append' | 'replace';
@@ -82,7 +118,6 @@ export function detectEntityFromText(text: string): ImportEntityType | null {
   add('taxSgk', ['ssk', 'sgk', 'maliye', 'vergi', 'kdv', 'muhtasar', 'mtv', 'beyanname', 'prim', 'tax']);
   add('parts', ['parca', 'filtre', 'fren', 'balata', 'disk', 'depo', 'stok', 'raf', 'daf', 'yedek', 'part', 'filter']);
 
-  // Strong disambiguation
   if (s.includes('tasiyor') || (s.includes('navlun') && s.includes('ton'))) scores.shipments += 3;
   if (s.includes('bakimda') && !s.includes('parca')) scores.vehicles += 3;
 
@@ -131,6 +166,168 @@ export function detectEntityFromHeaders(headers: string[]): ImportEntityType {
   return best;
 }
 
+function cleanNewLabel(raw: string): string {
+  return raw
+    .replace(/^(?:adını|adini|adını|ismini|başlığını|basligini|kategorisini|kategoriyi)\s+/i, '')
+    .replace(/\s+(?:olsun|yap|yapalım|yapalim|olarak\s+değiştir|olarak\s+degistir|değiştir|degistir|diye\s+değiştir)\.?$/i, '')
+    .replace(/[,;].*$/, '')
+    .replace(/^["'“”]+|["'“”]+$/g, '')
+    .trim();
+}
+
+export function detectRenameIntent(
+  text: string,
+  currentCategoryLabels: CategoryLabelOverrides = {}
+): {
+  navKey: string;
+  oldLabel: string;
+  newLabel: string;
+  targetEntity?: ImportEntityType;
+} | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  const normText = normalizeHeader(trimmed);
+  if (
+    !normText.includes('adin') &&
+    !normText.includes('ismin') &&
+    !normText.includes('yerine') &&
+    !normText.includes('baslig') &&
+    !normText.includes('yenidenadlandir') &&
+    !normText.includes('olarakdegistir')
+  ) {
+    return null;
+  }
+
+  // Find which existing category is referenced
+  let matched: (typeof RENAMABLE_NAV_KEYS)[number] | null = null;
+  let matchedOldLabel = '';
+  let bestScore = 0;
+
+  for (const item of RENAMABLE_NAV_KEYS) {
+    const activeLabel = currentCategoryLabels[item.key] || item.defaultTr;
+    const candidates = [activeLabel, item.defaultTr, item.defaultTr.split('&')[0].trim()];
+    for (const cand of candidates) {
+      const nc = normalizeHeader(cand);
+      if (nc.length >= 4 && normText.includes(nc) && nc.length > bestScore) {
+        bestScore = nc.length;
+        matched = item;
+        matchedOldLabel = activeLabel;
+      }
+    }
+  }
+
+  if (!matched) return null;
+
+  // Extract new label after keywords like "adını", "yerine", "kategorisini"
+  let extracted = '';
+  const patterns = [
+    /(?:adını|adini|ismini|başlığını|basligini)\s+(.+?)(?:\s+(?:yap|olsun|olarak\s+değiştir|olarak\s+degistir|değiştir|degistir)|[,;.]|$)/i,
+    /yerine\s+(.+?)(?:\s+(?:olsun|yap|kategorisi|göster)|[,;.]|$)/i,
+    /(?:kategorisini|bölümünü|sekmesini)\s+(.+?)(?:\s+(?:yap|olsun|olarak\s+değiştir)|[,;.]|$)/i,
+  ];
+  for (const pat of patterns) {
+    const m = trimmed.match(pat);
+    if (m && m[1]) {
+      extracted = cleanNewLabel(m[1]);
+      if (extracted) break;
+    }
+  }
+
+  if (!extracted) return null;
+
+  return {
+    navKey: matched.key,
+    oldLabel: matchedOldLabel,
+    newLabel: extracted,
+    targetEntity: matched.targetEntity,
+  };
+}
+
+export function detectCreateCustomCategoryIntent(text: string): string | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+
+  const patterns = [
+    /^(.+?)\s+(?:adında|adinda|isminde|diye)\s+(?:yeni\s+)?(?:bir\s+)?(?:kategori|sekme|alan|tablo)\s+(?:oluştur|olustur|aç|ac|ekle|yap)/i,
+    /(?:yeni\s+(?:bir\s+)?kategori(?:\s*[:=-]\s*|\s+oluştur\s*[:=-]?\s*))(.+?)(?:[,;.]|$)/i,
+    /^(.+?)\s+(?:kategorisi|kategorisini)\s+(?:oluştur|olustur|aç|ac|ekle)/i,
+  ];
+
+  for (const pat of patterns) {
+    const m = trimmed.match(pat);
+    if (m && m[1]) {
+      const name = m[1]
+        .replace(/^(?:ve|ile|bunu|bu\s+dosyayı|bu\s+veriyi)\s+/i, '')
+        .replace(/^["'“”]+|["'“”]+$/g, '')
+        .trim();
+      if (name.length >= 2) return name;
+    }
+  }
+  return null;
+}
+
+export function detectExistingCustomCategory(
+  text: string,
+  customCategories: CustomCategory[] = []
+): CustomCategory | null {
+  const norm = normalizeHeader(text);
+  if (!norm || customCategories.length === 0) return null;
+  for (const cat of customCategories) {
+    const nc = normalizeHeader(cat.name);
+    if (nc.length >= 3 && norm.includes(nc)) {
+      return cat;
+    }
+  }
+  return null;
+}
+
+export async function readRawTableFromFile(
+  file: File
+): Promise<{ columns: string[]; rows: Array<Record<string, string>> }> {
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith('.json')) {
+    const txt = await file.text();
+    const parsed = JSON.parse(txt);
+    const arr = Array.isArray(parsed) ? parsed : [parsed];
+    const cols = Array.from(
+      new Set(
+        arr.flatMap((r) => (r && typeof r === 'object' ? Object.keys(r) : []))
+      )
+    );
+    const rows = arr
+      .filter((r) => r && typeof r === 'object')
+      .map((r) => {
+        const rec: Record<string, string> = {};
+        cols.forEach((c) => {
+          rec[c] = String((r as Record<string, unknown>)[c] ?? '').trim();
+        });
+        return rec;
+      });
+    return { columns: cols, rows };
+  }
+
+  const XLSX = await import('xlsx');
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, { type: 'array', cellDates: false });
+  const first = wb.SheetNames[0];
+  if (!first) return { columns: [], rows: [] };
+  const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[first], {
+    defval: '',
+    raw: false,
+  });
+  const cols = rawRows.length > 0 ? Object.keys(rawRows[0]).filter((c) => c.trim() !== '') : [];
+  const rows = rawRows
+    .map((r) => {
+      const rec: Record<string, string> = {};
+      cols.forEach((c) => {
+        rec[c] = String(r[c] ?? '').trim();
+      });
+      return rec;
+    })
+    .filter((r) => Object.values(r).some((v) => v !== ''));
+  return { columns: cols, rows };
+}
+
 export function extractRulesFromTurkishText(text: string): ExtractedRules {
   const s = normalizeHeader(text);
   const rules: ExtractedRules = {
@@ -154,7 +351,6 @@ export function extractRulesFromTurkishText(text: string): ExtractedRules {
     rules.appliedLabelsEn.push('Mode: Append');
   }
 
-  // Status overrides
   if (s.includes('bakimda')) {
     rules.vehicleStatus = 'maintenance';
     rules.appliedLabelsTr.push('Durum: Bakımda');
@@ -200,7 +396,6 @@ export function extractRulesFromTurkishText(text: string): ExtractedRules {
     rules.appliedLabelsEn.push('Status: Approved');
   }
 
-  // Payment category / direction
   if (s.includes('akaryakit') || s.includes('mazot')) {
     rules.paymentCategory = 'fuel';
     rules.paymentDirection = 'payable';
@@ -222,21 +417,18 @@ export function extractRulesFromTurkishText(text: string): ExtractedRules {
     rules.paymentDirection = 'receivable';
   }
 
-  // Compliance type
   if (s.includes('kasko')) rules.complianceType = 'kasko';
   else if (s.includes('trafik')) rules.complianceType = 'trafik';
   else if (s.includes('cmr')) rules.complianceType = 'cmr';
   else if (s.includes('egzoz')) rules.complianceType = 'egzoz';
   else if (s.includes('tuvturk') || s.includes('muayene')) rules.complianceType = 'tuvturk';
 
-  // Tax category
   if (s.includes('sgk') || s.includes('ssk')) rules.taxCategory = 'sgk';
   else if (s.includes('muhtasar')) rules.taxCategory = 'muhtasar';
   else if (s.includes('mtv')) rules.taxCategory = 'mtv';
   else if (s.includes('gecici')) rules.taxCategory = 'gecici';
   else if (s.includes('kdv')) rules.taxCategory = 'kdv';
 
-  // Part category
   if (s.includes('fren') || s.includes('balata') || s.includes('disk')) rules.partCategory = 'brake';
   else if (s.includes('motor')) rules.partCategory = 'engine';
   else if (s.includes('sanziman') || s.includes('aks')) rules.partCategory = 'drivetrain';
@@ -251,8 +443,6 @@ function extractPlate(line: string): string {
 }
 
 function extractAmount(line: string): number {
-  const m = line.match(/(?:₺\s*)?([\d.,]+)\s*(?:TL|TRY|₺|bin\s*TL)?/i);
-  // Prefer explicit currency matches first
   const explicit = line.match(/(?:₺\s*([\d.,]+)|([\d.,]+)\s*(?:TL|TRY|₺|bin\s*TL))/i);
   if (explicit) {
     const numStr = explicit[1] || explicit[2];
@@ -260,6 +450,7 @@ function extractAmount(line: string): number {
     if (/bin\s*TL/i.test(explicit[0])) val *= 1000;
     return val;
   }
+  const m = line.match(/(?:₺\s*)?([\d.,]+)/);
   if (m) return parseTrNumber(m[1]);
   return 0;
 }
@@ -322,12 +513,10 @@ export function parseTurkishNaturalText(
       const weightMatch = line.match(/([\d.,]+)\s*(?:ton|t)\b/i);
       const weightTons = weightMatch ? parseTrNumber(weightMatch[1]) : 0;
 
-      // Driver name: look for "X ile" or capitalized 2-word name after plate
       let driverName = '';
       const ileMatch = line.match(/(?:plakalı\s+araç|araç|tır)?\s*([A-ZÇĞİÖŞÜ][a-zçğıöşü]+\s+[A-ZÇĞİÖŞÜ][a-zçğıöşü]+)\s+ile/i);
       if (ileMatch) driverName = ileMatch[1].trim();
 
-      // Cargo: text between weightTons and "taşıyor" / "yükü"
       let cargo = '';
       const cargoMatch = line.match(/(?:ton|t)\s+([^,]+?)(?:\s+taşıyor|\s+yüklü|,|$)/i);
       if (cargoMatch) cargo = cargoMatch[1].trim();
@@ -534,50 +723,114 @@ function applyRulesToItems(
   });
 }
 
-async function readGenericFileHeaders(file: File): Promise<string[]> {
-  const lower = file.name.toLowerCase();
-  if (lower.endsWith('.json')) {
-    const txt = await file.text();
-    const parsed = JSON.parse(txt);
-    const arr = Array.isArray(parsed) ? parsed : [parsed];
-    return arr[0] && typeof arr[0] === 'object' ? Object.keys(arr[0]) : [];
+export async function testGeminiConnection(
+  apiKey: string,
+  model: string
+): Promise<{ ok: boolean; messageTr: string; messageEn: string }> {
+  const cleanKey = apiKey.trim();
+  if (!cleanKey) {
+    return {
+      ok: false,
+      messageTr: 'Lütfen önce Gemini API anahtarınızı girin.',
+      messageEn: 'Please enter your Gemini API key first.',
+    };
   }
-  const XLSX = await import('xlsx');
-  const buf = await file.arrayBuffer();
-  const wb = XLSX.read(buf, { type: 'array' });
-  const first = wb.SheetNames[0];
-  if (!first) return [];
-  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[first], {
-    defval: '',
-    raw: false,
-  });
-  return rows[0] ? Object.keys(rows[0]) : [];
+  const cleanModel = model.trim() || 'gemini-2.5-flash';
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    cleanModel
+  )}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: 'Merhaba, sadece OK yaz.' }] }],
+      }),
+    });
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => ({}));
+      const detail = errJson?.error?.message || `HTTP ${res.status}`;
+      return {
+        ok: false,
+        messageTr: `Bağlantı başarısız (${cleanModel}): ${detail}`,
+        messageEn: `Connection failed (${cleanModel}): ${detail}`,
+      };
+    }
+    return {
+      ok: true,
+      messageTr: `Bağlantı başarılı! ${cleanModel} modeli kullanıma hazır.`,
+      messageEn: `Connected! Model ${cleanModel} is ready.`,
+    };
+  } catch {
+    return {
+      ok: false,
+      messageTr: 'Gemini API sunucusuna ulaşılamadı. İnternet bağlantınızı kontrol edin.',
+      messageEn: 'Could not reach Gemini API.',
+    };
+  }
 }
 
-async function analyzeWithGemini(
-  message: string,
-  sampleRows: unknown[],
-  aiConfig: AiConfig
-): Promise<{
-  target: ImportEntityType;
-  mode: 'append' | 'replace';
+async function analyzeWithGemini(params: {
+  message: string;
+  rawTable?: { columns: string[]; rows: Array<Record<string, string>> };
+  aiConfig: AiConfig;
+  customCategories: CustomCategory[];
+  categoryLabels: CategoryLabelOverrides;
+}): Promise<{
+  action: DataHubActionType;
+  target?: ImportEntityType;
+  mode?: 'append' | 'replace';
+  renameNavKey?: string;
+  renameNewLabel?: string;
+  customCategoryId?: string;
+  customCategoryName?: string;
+  customColumns?: string[];
+  customRows?: Array<Record<string, string>>;
+  items?: Record<string, unknown>[];
   summaryTr: string;
-  items: Record<string, unknown>[];
 } | null> {
+  const { message, rawTable, aiConfig, customCategories, categoryLabels } = params;
   const model = aiConfig.model.trim() || 'gemini-2.5-flash';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
   )}:generateContent?key=${encodeURIComponent(aiConfig.geminiApiKey.trim())}`;
 
-  const systemPrompt = `You are an operations data parser for Ada Sakarya Ağır Vasıta (ASAV).
-Analyze the Turkish user instruction and optional sample rows, pick target from:
-"shipments" | "vehicles" | "payments" | "personnel" | "compliance" | "taxSgk" | "parts".
-Return strictly JSON:
+  const navSummary = RENAMABLE_NAV_KEYS.map((n) => ({
+    key: n.key,
+    currentLabel: categoryLabels[n.key] || n.defaultTr,
+  }));
+  const customSummary = customCategories.map((c) => ({
+    id: c.id,
+    name: c.name,
+    columns: c.columns,
+  }));
+
+  const systemPrompt = `You are the smart operations data router for Ada Sakarya Ağır Vasıta (ASAV).
+Analyze the Turkish user prompt and optional uploaded table data.
+Available standard categories (navKey): ${JSON.stringify(navSummary)}
+Existing custom categories: ${JSON.stringify(customSummary)}
+
+Pick ONE action:
+1. "import_standard": import rows into standard target ("shipments" | "vehicles" | "payments" | "personnel" | "compliance" | "taxSgk" | "parts")
+2. "rename_category": rename an existing standard navKey to renameNewLabel
+3. "rename_and_import": rename navKey AND import rows into its targetEntity
+4. "create_custom_category": create a brand new custom category (customCategoryName, customColumns, customRows)
+5. "append_custom_category": add/replace rows in an existing customCategoryId
+
+Return STRICTLY JSON:
 {
-  "target": "...",
-  "mode": "append" | "replace",
-  "summaryTr": "Kısa Türkçe özet",
-  "items": [ ...typed objects matching ASAV schema... ]
+  "action": "...",
+  "target": "shipments|vehicles|payments|personnel|compliance|taxSgk|parts",
+  "mode": "append|replace",
+  "renameNavKey": "...",
+  "renameNewLabel": "...",
+  "customCategoryId": "...",
+  "customCategoryName": "...",
+  "customColumns": ["..."],
+  "customRows": [ { "col": "val" } ],
+  "items": [ ...typed objects when action is import_standard or rename_and_import... ],
+  "summaryTr": "Kısa ve net Türkçe açıklama"
 }`;
 
   const res = await fetch(url, {
@@ -589,9 +842,9 @@ Return strictly JSON:
           role: 'user',
           parts: [
             {
-              text: `${systemPrompt}\n\nKullanıcı talimatı: ${message}\nÖrnek veri: ${JSON.stringify(
-                sampleRows.slice(0, 50)
-              )}`,
+              text: `${systemPrompt}\n\nKullanıcı talimatı: ${message}\nDosya sütunları: ${JSON.stringify(
+                rawTable?.columns || []
+              )}\nÖrnek satırlar (ilk 60): ${JSON.stringify((rawTable?.rows || []).slice(0, 60))}`,
             },
           ],
         },
@@ -606,7 +859,7 @@ Return strictly JSON:
   const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!text) return null;
   const parsed = JSON.parse(text);
-  if (!parsed?.target || !Array.isArray(parsed?.items)) return null;
+  if (!parsed?.action) return null;
   return parsed;
 }
 
@@ -635,12 +888,226 @@ export async function analyzeUploadAndChat(params: {
   file?: File | null;
   aiConfig?: AiConfig;
   lang: Language;
+  customCategories?: CustomCategory[];
+  categoryLabels?: CategoryLabelOverrides;
 }): Promise<DataAnalysisResult> {
-  const { message, file, aiConfig } = params;
+  const {
+    message,
+    file,
+    aiConfig,
+    customCategories = [],
+    categoryLabels = {},
+  } = params;
   const rules = extractRulesFromTurkishText(message);
   const textTarget = detectEntityFromText(message);
+  const renameIntent = detectRenameIntent(message, categoryLabels);
+  const createCustomName = detectCreateCustomCategoryIntent(message);
+  const existingCustomMatch = detectExistingCustomCategory(message, customCategories);
 
-  // Case 1: File attached (.xlsx, .xls, .csv, .txt, .json)
+  // Read raw table if file is attached (non-txt)
+  let rawTable: { columns: string[]; rows: Array<Record<string, string>> } | undefined;
+  if (file && !file.name.toLowerCase().endsWith('.txt')) {
+    rawTable = await readRawTableFromFile(file);
+  }
+
+  // Optional Gemini AI path
+  if (aiConfig?.enabled && aiConfig.geminiApiKey.trim()) {
+    try {
+      const gem = await analyzeWithGemini({
+        message,
+        rawTable,
+        aiConfig,
+        customCategories,
+        categoryLabels,
+      });
+      if (gem) {
+        const finalAction = gem.action;
+        const target = gem.target || 'shipments';
+        if (finalAction === 'create_custom_category' && gem.customCategoryName) {
+          const cols = rawTable?.columns.length ? rawTable.columns : gem.customColumns || [];
+          const rows = rawTable?.rows.length ? rawTable.rows : gem.customRows || [];
+          return {
+            action: 'create_custom_category',
+            target,
+            confidence: 'high',
+            mode: 'replace',
+            engine: 'gemini-ai',
+            summaryTr: gem.summaryTr,
+            summaryEn: gem.summaryTr,
+            items: [],
+            appliedRules: [`Özel Kategori: ${gem.customCategoryName}`],
+            skippedRows: 0,
+            customCategoryName: gem.customCategoryName,
+            customColumns: cols,
+            customRows: rows,
+          };
+        }
+        if (finalAction === 'append_custom_category' && gem.customCategoryId) {
+          const cols = rawTable?.columns.length ? rawTable.columns : gem.customColumns || [];
+          const rows = rawTable?.rows.length ? rawTable.rows : gem.customRows || [];
+          return {
+            action: 'append_custom_category',
+            target,
+            confidence: 'high',
+            mode: gem.mode || rules.mode,
+            engine: 'gemini-ai',
+            summaryTr: gem.summaryTr,
+            summaryEn: gem.summaryTr,
+            items: [],
+            appliedRules: rules.appliedLabelsTr,
+            skippedRows: 0,
+            customCategoryId: gem.customCategoryId,
+            customColumns: cols,
+            customRows: rows,
+          };
+        }
+        if (finalAction === 'rename_category' && gem.renameNavKey && gem.renameNewLabel) {
+          const found = RENAMABLE_NAV_KEYS.find((k) => k.key === gem.renameNavKey);
+          return {
+            action: 'rename_category',
+            target: found?.targetEntity || target,
+            confidence: 'high',
+            mode: 'append',
+            engine: 'gemini-ai',
+            summaryTr: gem.summaryTr,
+            summaryEn: gem.summaryTr,
+            items: [],
+            appliedRules: [`Yeni Ad: ${gem.renameNewLabel}`],
+            skippedRows: 0,
+            renameNavKey: gem.renameNavKey,
+            renameOldLabel: categoryLabels[gem.renameNavKey] || found?.defaultTr || gem.renameNavKey,
+            renameNewLabel: gem.renameNewLabel,
+          };
+        }
+        if (finalAction === 'rename_and_import' && gem.renameNavKey && gem.renameNewLabel) {
+          const found = RENAMABLE_NAV_KEYS.find((k) => k.key === gem.renameNavKey);
+          return {
+            action: 'rename_and_import',
+            target: found?.targetEntity || target,
+            confidence: 'high',
+            mode: gem.mode || rules.mode,
+            engine: 'gemini-ai',
+            summaryTr: gem.summaryTr,
+            summaryEn: gem.summaryTr,
+            items: gem.items || [],
+            appliedRules: [`Yeni Ad: ${gem.renameNewLabel}`, ...rules.appliedLabelsTr],
+            skippedRows: 0,
+            renameNavKey: gem.renameNavKey,
+            renameOldLabel: categoryLabels[gem.renameNavKey] || found?.defaultTr || gem.renameNavKey,
+            renameNewLabel: gem.renameNewLabel,
+          };
+        }
+        if (Array.isArray(gem.items) && gem.items.length > 0) {
+          return {
+            action: 'import_standard',
+            target,
+            confidence: 'high',
+            mode: gem.mode || rules.mode,
+            engine: 'gemini-ai',
+            summaryTr: gem.summaryTr,
+            summaryEn: gem.summaryTr,
+            items: gem.items,
+            appliedRules: rules.appliedLabelsTr,
+            skippedRows: 0,
+          };
+        }
+      }
+    } catch {
+      // Seamless fallback to local Turkish Smart Engine
+    }
+  }
+
+  // Local Turkish Smart Engine
+  // 1. Create custom category intent
+  if (createCustomName) {
+    const cols = rawTable?.columns.length ? rawTable.columns : ['Açıklama', 'Tarih', 'Tutar'];
+    const rows = rawTable?.rows.length
+      ? rawTable.rows
+      : message
+          .split(/\r?\n/)
+          .filter((l) => l.trim() && !detectCreateCustomCategoryIntent(l))
+          .map((l) => ({ Açıklama: l.trim(), Tarih: extractDate(l), Tutar: String(extractAmount(l) || '') }));
+    return {
+      action: 'create_custom_category',
+      target: 'shipments',
+      confidence: 'high',
+      mode: 'replace',
+      engine: 'local-tr',
+      summaryTr: `"${createCustomName}" adında yeni özel kategori (${cols.length} sütun, ${rows.length} satır) oluşturulmaya hazır.`,
+      summaryEn: `Ready to create custom category "${createCustomName}" (${cols.length} columns, ${rows.length} rows).`,
+      items: [],
+      appliedRules: [`Yeni Özel Kategori: ${createCustomName}`],
+      skippedRows: 0,
+      customCategoryName: createCustomName,
+      customColumns: cols,
+      customRows: rows,
+    };
+  }
+
+  // 2. Append to existing custom category
+  if (existingCustomMatch && rawTable && rawTable.rows.length > 0) {
+    return {
+      action: 'append_custom_category',
+      target: 'shipments',
+      confidence: 'high',
+      mode: rules.mode,
+      engine: 'local-tr',
+      summaryTr: `${rawTable.rows.length} kayıt "${existingCustomMatch.name}" özel kategorisine aktarılacak.`,
+      summaryEn: `${rawTable.rows.length} records ready for custom category "${existingCustomMatch.name}".`,
+      items: [],
+      appliedRules: [`Özel Kategori: ${existingCustomMatch.name}`, ...rules.appliedLabelsTr],
+      skippedRows: 0,
+      customCategoryId: existingCustomMatch.id,
+      customCategoryName: existingCustomMatch.name,
+      customColumns: rawTable.columns,
+      customRows: rawTable.rows,
+    };
+  }
+
+  // 3. Rename category (with or without attached file)
+  if (renameIntent) {
+    if (file && renameIntent.targetEntity) {
+      const parsedFile = await parseImportFile(
+        file,
+        renameIntent.targetEntity,
+        rules.partCategory || 'filter'
+      );
+      const ruledItems = applyRulesToItems(parsedFile.items, renameIntent.targetEntity, rules);
+      return {
+        action: 'rename_and_import',
+        target: renameIntent.targetEntity,
+        confidence: 'high',
+        mode: rules.mode,
+        engine: 'local-tr',
+        summaryTr: `"${renameIntent.oldLabel}" kategorisi "${renameIntent.newLabel}" olarak yeniden adlandırılacak ve ${ruledItems.length} kayıt aktarılacak.`,
+        summaryEn: `Rename "${renameIntent.oldLabel}" to "${renameIntent.newLabel}" and import ${ruledItems.length} records.`,
+        items: ruledItems,
+        appliedRules: [`Yeni Ad: ${renameIntent.newLabel}`, ...rules.appliedLabelsTr],
+        skippedRows: parsedFile.skippedRows,
+        renameNavKey: renameIntent.navKey,
+        renameOldLabel: renameIntent.oldLabel,
+        renameNewLabel: renameIntent.newLabel,
+      };
+    }
+
+    return {
+      action: 'rename_category',
+      target: renameIntent.targetEntity || 'shipments',
+      confidence: 'high',
+      mode: 'append',
+      engine: 'local-tr',
+      summaryTr: `"${renameIntent.oldLabel}" kategorisinin adı "${renameIntent.newLabel}" olarak değiştirilecek.`,
+      summaryEn: `Rename "${renameIntent.oldLabel}" to "${renameIntent.newLabel}".`,
+      items: [],
+      appliedRules: [`${renameIntent.oldLabel} → ${renameIntent.newLabel}`],
+      skippedRows: 0,
+      renameNavKey: renameIntent.navKey,
+      renameOldLabel: renameIntent.oldLabel,
+      renameNewLabel: renameIntent.newLabel,
+    };
+  }
+
+  // 4. Standard File attached (.xlsx, .xls, .csv, .txt, .json)
   if (file) {
     const lower = file.name.toLowerCase();
     if (lower.endsWith('.txt')) {
@@ -649,6 +1116,7 @@ export async function analyzeUploadAndChat(params: {
       const parsed = parseTurkishNaturalText(combined, textTarget || undefined);
       const ruled = applyRulesToItems(parsed.items, parsed.target, rules);
       return {
+        action: 'import_standard',
         target: parsed.target,
         confidence: 'medium',
         mode: rules.mode,
@@ -661,33 +1129,13 @@ export async function analyzeUploadAndChat(params: {
       };
     }
 
-    const headers = await readGenericFileHeaders(file);
+    const headers = rawTable?.columns || [];
     const inferredTarget = textTarget || detectEntityFromHeaders(headers);
     const parsedFile = await parseImportFile(file, inferredTarget, rules.partCategory || 'filter');
     const ruledItems = applyRulesToItems(parsedFile.items, inferredTarget, rules);
 
-    if (aiConfig?.enabled && aiConfig.geminiApiKey.trim()) {
-      try {
-        const gem = await analyzeWithGemini(message, parsedFile.items, aiConfig);
-        if (gem && gem.items.length > 0) {
-          return {
-            target: gem.target,
-            confidence: 'high',
-            mode: gem.mode || rules.mode,
-            engine: 'gemini-ai',
-            summaryTr: gem.summaryTr,
-            summaryEn: gem.summaryTr,
-            items: gem.items,
-            appliedRules: rules.appliedLabelsTr,
-            skippedRows: parsedFile.skippedRows,
-          };
-        }
-      } catch {
-        // Fallback seamlessly to local-tr
-      }
-    }
-
     return {
+      action: 'import_standard',
       target: inferredTarget,
       confidence: textTarget ? 'high' : 'medium',
       mode: rules.mode,
@@ -700,30 +1148,10 @@ export async function analyzeUploadAndChat(params: {
     };
   }
 
-  // Case 2: Pure Turkish chat message (no file)
-  if (aiConfig?.enabled && aiConfig.geminiApiKey.trim()) {
-    try {
-      const gem = await analyzeWithGemini(message, [], aiConfig);
-      if (gem && gem.items.length > 0) {
-        return {
-          target: gem.target,
-          confidence: 'high',
-          mode: gem.mode || rules.mode,
-          engine: 'gemini-ai',
-          summaryTr: gem.summaryTr,
-          summaryEn: gem.summaryTr,
-          items: gem.items,
-          appliedRules: rules.appliedLabelsTr,
-          skippedRows: 0,
-        };
-      }
-    } catch {
-      // Fallback to local Turkish NLP
-    }
-  }
-
+  // 5. Pure Turkish chat message
   const parsedText = parseTurkishNaturalText(message, textTarget || undefined);
   return {
+    action: 'import_standard',
     target: parsedText.target,
     confidence: textTarget ? 'high' : 'medium',
     mode: rules.mode,
@@ -731,11 +1159,11 @@ export async function analyzeUploadAndChat(params: {
     summaryTr:
       parsedText.items.length > 0
         ? `Metniniz analiz edildi: ${parsedText.items.length} kayıt "${TARGET_LABELS_TR[parsedText.target]}" kategorisine yerleştirilmeye hazır.`
-        : 'Metinden yerleştirilecek yapılandırılmış kayıt çıkarılamadı. Lütfen plaka, tutar, isim veya dosya ekleyin.',
+        : 'Metinden yerleştirilecek yapılandırılmış kayıt veya kategori işlemi çıkarılamadı. Örnek: "Aktif Seferler adını Kasım Ayı Seferleri yap" veya plaka/tutar/dosya ekleyin.',
     summaryEn:
       parsedText.items.length > 0
         ? `Analyzed your message: ${parsedText.items.length} records ready for "${TARGET_LABELS_EN[parsedText.target]}".`
-        : 'Could not extract structured records from text. Add plate, amount, name, or attach a file.',
+        : 'Could not extract structured records or category actions. Try attaching a file or specifying plate/amount/category rename.',
     items: parsedText.items,
     appliedRules: rules.appliedLabelsTr,
     skippedRows: 0,

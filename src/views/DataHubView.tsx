@@ -12,8 +12,12 @@ import {
   Settings2,
   Bot,
   User,
+  RotateCcw,
+  Tag,
+  Table2,
+  Wifi,
 } from 'lucide-react';
-import { AiConfig, NavRoute } from '../types';
+import { AiConfig, CategoryLabelOverrides, CustomCategory, NavRoute } from '../types';
 import { useLanguage } from '../i18n/translations';
 import { Modal } from '../components/common/Modal';
 import {
@@ -21,14 +25,34 @@ import {
   ENTITY_COLUMNS,
   ImportEntityType,
 } from '../utils/excelImport';
-import { analyzeUploadAndChat, DataAnalysisResult } from '../utils/aiDataEngine';
+import {
+  analyzeUploadAndChat,
+  DataAnalysisResult,
+  RENAMABLE_NAV_KEYS,
+  testGeminiConnection,
+} from '../utils/aiDataEngine';
 
 interface DataHubViewProps {
   counts: Record<ImportEntityType, number>;
   aiConfig: AiConfig;
+  customCategories: CustomCategory[];
+  categoryLabels: CategoryLabelOverrides;
   onCommitImport: (
     target: ImportEntityType,
     items: Record<string, unknown>[],
+    mode: 'append' | 'replace'
+  ) => Promise<void>;
+  onRenameCategory: (navKey: string, newLabel: string) => Promise<void>;
+  onResetCategoryLabels: () => Promise<void>;
+  onCreateCustomCategory: (
+    name: string,
+    columns: string[],
+    rows: Array<Record<string, string>>
+  ) => Promise<string>;
+  onAppendCustomCategory: (
+    id: string,
+    columns: string[],
+    rows: Array<Record<string, string>>,
     mode: 'append' | 'replace'
   ) => Promise<void>;
   onSaveAiConfig: (cfg: AiConfig) => Promise<void>;
@@ -43,6 +67,7 @@ interface ChatMessage {
   analysis?: DataAnalysisResult;
   committed?: boolean;
   committing?: boolean;
+  createdCustomId?: string;
 }
 
 const TARGET_ROUTES: Record<ImportEntityType, NavRoute> = {
@@ -57,6 +82,14 @@ const TARGET_ROUTES: Record<ImportEntityType, NavRoute> = {
 
 const QUICK_PROMPTS_TR = [
   {
+    label: 'Kategoriyi Yeniden Adlandır',
+    text: 'Aktif Seferler adını Kasım Ayı Seferleri yap',
+  },
+  {
+    label: 'Yeni Özel Kategori Oluştur',
+    text: 'Kasım Ayı Seferleri adında yeni kategori oluştur',
+  },
+  {
     label: 'Sefer Ekle (Doğal Metin)',
     text: "54 ABC 123 plakalı araç Ahmet Yılmaz ile Sakarya'dan İstanbul Ambarlı'ya 20 ton yedek parça taşıyor, navlun 35.000 TL yolda",
   },
@@ -68,20 +101,18 @@ const QUICK_PROMPTS_TR = [
     label: 'Fatura / Ödeme Ekle',
     text: 'FT-2026-102 ABC Lojistik 125.000 TL navlun alacağı, vade 15.12.2026 bekliyor',
   },
-  {
-    label: 'Sigorta / Muayene',
-    text: '54 ASV 099 plakalı aracın kasko poliçesi 48.500 TL, bitiş 20.06.2027',
-  },
-  {
-    label: 'DAF Parça Stoğu',
-    text: 'DAF-1948921 Motor Yağ Filtresi 12 adet 2.450 TL filtre grubu ekle',
-  },
 ];
 
 export const DataHubView: React.FC<DataHubViewProps> = ({
   counts,
   aiConfig,
+  customCategories,
+  categoryLabels,
   onCommitImport,
+  onRenameCategory,
+  onResetCategoryLabels,
+  onCreateCustomCategory,
+  onAppendCustomCategory,
   onSaveAiConfig,
   onNavigate,
 }) => {
@@ -93,8 +124,11 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
   const [dragging, setDragging] = useState(false);
   const [inputText, setInputText] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
+
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [cfgForm, setCfgForm] = useState<AiConfig>(aiConfig);
+  const [testingApi, setTestingApi] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -102,19 +136,24 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
       role: 'assistant',
       text:
         lang === 'tr'
-          ? 'Merhaba! Sol taraftan Excel/CSV/TXT dosyanızı yükleyebilir veya doğrudan buraya Türkçe yazarak (ör. "54 ABC 123 plakalı araç Sakarya’dan İstanbul’a 20 ton yük taşıyor, navlun 35.000 TL") verilerinizi otomatik analiz edip doğru kategoriye yerleştirebilirsiniz.'
-          : 'Hello! Upload an Excel/CSV/TXT file on the left or type instructions here to automatically analyze and route your operational data into the right module.',
+          ? 'Merhaba! Buradan dosya yükleyebilir, Türkçe yazarak veri ekleyebilir, mevcut kategorilerin adını değiştirebilir (ör. "Aktif Seferler adını Kasım Ayı Seferleri yap") veya kendi Excel sütunlarınızla yepyeni bir özel kategori oluşturabilirsiniz.'
+          : 'Hello! Upload files, enter natural instructions, rename existing categories, or create brand-new custom categories from your spreadsheets.',
     },
   ]);
 
-  const categoryLabels: Record<ImportEntityType, string> = {
-    shipments: lang === 'tr' ? 'Aktif Seferler & Yükler' : 'Active Shipments',
-    vehicles: lang === 'tr' ? 'Filo & Araç Durumu' : 'Fleet & Vehicles',
-    payments: lang === 'tr' ? 'Ödemeler & Finans' : 'Payments & Ledger',
-    personnel: lang === 'tr' ? 'Personel' : 'Personnel',
-    compliance: lang === 'tr' ? 'Sigorta - Muayene' : 'Insurance & Inspection',
-    taxSgk: lang === 'tr' ? 'SSK - Maliye' : 'SGK & Tax Office',
-    parts: lang === 'tr' ? 'DAF Parça' : 'DAF Spare Parts',
+  const categoryLabelsMap: Record<ImportEntityType, string> = {
+    shipments:
+      categoryLabels.transportShipments ||
+      (lang === 'tr' ? 'Aktif Seferler & Yükler' : 'Active Shipments'),
+    vehicles:
+      categoryLabels.transportFleet ||
+      (lang === 'tr' ? 'Filo & Araç Durumu' : 'Fleet & Vehicles'),
+    payments: categoryLabels.payments || (lang === 'tr' ? 'Ödemeler & Finans' : 'Payments & Ledger'),
+    personnel: categoryLabels.personnel || (lang === 'tr' ? 'Personel' : 'Personnel'),
+    compliance:
+      categoryLabels.insurance || (lang === 'tr' ? 'Sigorta - Muayene' : 'Insurance & Inspection'),
+    taxSgk: categoryLabels.taxSgk || (lang === 'tr' ? 'SSK - Maliye' : 'SGK & Tax Office'),
+    parts: categoryLabels.partsFilters || (lang === 'tr' ? 'DAF Parça' : 'DAF Spare Parts'),
   };
 
   const scrollToBottom = () => {
@@ -145,6 +184,8 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
         file: fileToParse,
         aiConfig,
         lang,
+        customCategories,
+        categoryLabels,
       });
       const botMsg: ChatMessage = {
         id: `a-${Date.now()}`,
@@ -174,7 +215,9 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
 
   const updateAnalysisField = (
     msgId: string,
-    patch: Partial<Pick<DataAnalysisResult, 'target' | 'mode'>>
+    patch: Partial<
+      Pick<DataAnalysisResult, 'target' | 'mode' | 'renameNewLabel' | 'customCategoryName'>
+    >
   ) => {
     setMessages((prev) =>
       prev.map((m) =>
@@ -185,23 +228,70 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
 
   const handleCommitCard = async (msgId: string) => {
     const targetMsg = messages.find((m) => m.id === msgId);
-    if (!targetMsg?.analysis || targetMsg.analysis.items.length === 0) return;
+    if (!targetMsg?.analysis) return;
+    const a = targetMsg.analysis;
 
     setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, committing: true } : m)));
     try {
-      await onCommitImport(
-        targetMsg.analysis.target,
-        targetMsg.analysis.items,
-        targetMsg.analysis.mode
-      );
+      let createdCustomId: string | undefined;
+
+      if (a.action === 'rename_category' && a.renameNavKey && a.renameNewLabel) {
+        await onRenameCategory(a.renameNavKey, a.renameNewLabel);
+      } else if (a.action === 'rename_and_import' && a.renameNavKey && a.renameNewLabel) {
+        await onRenameCategory(a.renameNavKey, a.renameNewLabel);
+        if (a.items.length > 0) {
+          await onCommitImport(a.target, a.items, a.mode);
+        }
+      } else if (a.action === 'create_custom_category' && a.customCategoryName) {
+        createdCustomId = await onCreateCustomCategory(
+          a.customCategoryName,
+          a.customColumns || [],
+          a.customRows || []
+        );
+      } else if (a.action === 'append_custom_category' && a.customCategoryId) {
+        await onAppendCustomCategory(
+          a.customCategoryId,
+          a.customColumns || [],
+          a.customRows || [],
+          a.mode
+        );
+        createdCustomId = a.customCategoryId;
+      } else if (a.items.length > 0) {
+        await onCommitImport(a.target, a.items, a.mode);
+      }
+
       setMessages((prev) =>
         prev.map((m) =>
-          m.id === msgId ? { ...m, committing: false, committed: true } : m
+          m.id === msgId ? { ...m, committing: false, committed: true, createdCustomId } : m
         )
       );
     } catch {
       setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, committing: false } : m)));
     }
+  };
+
+  const canCommitAnalysis = (a: DataAnalysisResult): boolean => {
+    if (a.action === 'rename_category' || a.action === 'rename_and_import') {
+      return Boolean(a.renameNavKey && a.renameNewLabel?.trim());
+    }
+    if (a.action === 'create_custom_category') {
+      return Boolean(a.customCategoryName?.trim());
+    }
+    if (a.action === 'append_custom_category') {
+      return Boolean(a.customCategoryId && a.customRows && a.customRows.length > 0);
+    }
+    return a.items.length > 0;
+  };
+
+  const getModuleRoute = (msg: ChatMessage): NavRoute => {
+    if (msg.createdCustomId) return `custom:${msg.createdCustomId}`;
+    const a = msg.analysis;
+    if (!a) return 'dashboard';
+    if (a.renameNavKey === 'transportRoutes') return 'transport-routes';
+    if (a.renameNavKey === 'transportTrio') return 'transport-trio';
+    if (a.renameNavKey === 'partsMechanical') return 'parts-mechanical';
+    if (a.renameNavKey === 'partsRequests') return 'parts-requests';
+    return TARGET_ROUTES[a.target];
   };
 
   return (
@@ -228,7 +318,7 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
                 }`}
               >
                 {aiConfig.enabled && aiConfig.geminiApiKey
-                  ? 'Gemini AI Aktif'
+                  ? `Gemini AI Aktif (${aiConfig.model || 'gemini-2.5-flash'})`
                   : lang === 'tr'
                   ? 'Yerel Akıllı Motor Aktif'
                   : 'Local Smart Engine Active'}
@@ -236,23 +326,36 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
               {lang === 'tr'
-                ? 'Excel/CSV dosyası yükleyin veya sohbete Türkçe yazın; sistem veriyi anlayıp doğru modüle yerleştirir.'
-                : 'Upload Excel/CSV files or write Turkish instructions to automatically route records.'}
+                ? 'Dosya yükleyin, Türkçe yazın, kategori adlarını değiştirin veya yeni özel kategori oluşturun.'
+                : 'Upload files, write Turkish commands, rename categories, or create custom categories.'}
             </p>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setCfgForm(aiConfig);
-            setSettingsOpen(true);
-          }}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition-colors"
-        >
-          <Settings2 className="w-3.5 h-3.5" />
-          {lang === 'tr' ? 'AI API Ayarları' : 'AI API Settings'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {Object.keys(categoryLabels).length > 0 && (
+            <button
+              type="button"
+              onClick={onResetCategoryLabels}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              {lang === 'tr' ? 'Varsayılan İsimlere Sıfırla' : 'Reset Category Names'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setCfgForm(aiConfig);
+              setTestResult(null);
+              setSettingsOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition-colors"
+          >
+            <Settings2 className="w-3.5 h-3.5" />
+            {lang === 'tr' ? 'AI API Ayarları' : 'AI API Settings'}
+          </button>
+        </div>
       </div>
 
       {/* 12-Col Split: Upload & Templates (5) + Chat & Live Preview (7) */}
@@ -354,14 +457,14 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
               {lang === 'tr' ? 'Kategoriler & Hazır Şablonlar' : 'Categories & Templates'}
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-2">
-              {(Object.keys(categoryLabels) as ImportEntityType[]).map((key) => (
+              {(Object.keys(categoryLabelsMap) as ImportEntityType[]).map((key) => (
                 <div
                   key={key}
                   className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50/60"
                 >
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-slate-800 truncate">
-                      {categoryLabels[key]}
+                      {categoryLabelsMap[key]}
                     </div>
                     <div className="text-[11px] text-slate-500 tabular-nums">
                       {counts[key]} {lang === 'tr' ? 'kayıt' : 'records'}
@@ -422,35 +525,118 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
                   )}
                   <p className="leading-relaxed whitespace-pre-wrap">{msg.text}</p>
 
-                  {/* Analysis Preview & Confirm Card */}
-                  {msg.analysis && msg.analysis.items.length > 0 && (
+                  {/* Action-Aware Preview Card */}
+                  {msg.analysis && canCommitAnalysis(msg.analysis) && (
                     <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-3 shadow-sm">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-[11px]">
-                            {msg.analysis.items.length} {lang === 'tr' ? 'kayıt' : 'records'}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold text-[10.5px]">
-                            {msg.analysis.engine === 'gemini-ai' ? 'Gemini AI' : 'Türkçe Akıllı Motor'}
-                          </span>
+                      {/* Rename Banner */}
+                      {(msg.analysis.action === 'rename_category' ||
+                        msg.analysis.action === 'rename_and_import') && (
+                        <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 space-y-1.5">
+                          <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-900">
+                            <Tag className="w-3.5 h-3.5" />
+                            <span>
+                              {lang === 'tr' ? 'Kategori Adı Değişikliği:' : 'Category Rename:'}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="px-2 py-0.5 rounded bg-white border border-amber-200 text-slate-600 line-through">
+                              {msg.analysis.renameOldLabel ||
+                                RENAMABLE_NAV_KEYS.find((k) => k.key === msg.analysis?.renameNavKey)
+                                  ?.defaultTr}
+                            </span>
+                            <ArrowRight className="w-3.5 h-3.5 text-amber-700" />
+                            <input
+                              type="text"
+                              disabled={msg.committed}
+                              value={msg.analysis.renameNewLabel || ''}
+                              onChange={(e) =>
+                                updateAnalysisField(msg.id, { renameNewLabel: e.target.value })
+                              }
+                              className="px-2.5 py-1 rounded-lg border border-amber-300 bg-white font-bold text-[#0B2147] text-xs"
+                            />
+                          </div>
                         </div>
-                        <select
-                          value={msg.analysis.target}
-                          disabled={msg.committed}
-                          onChange={(e) =>
-                            updateAnalysisField(msg.id, {
-                              target: e.target.value as ImportEntityType,
-                            })
-                          }
-                          className="border border-slate-300 rounded-lg px-2.5 py-1 text-[11px] font-bold text-[#0B2147] bg-white"
-                        >
-                          {(Object.keys(categoryLabels) as ImportEntityType[]).map((k) => (
-                            <option key={k} value={k}>
-                              {categoryLabels[k]}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                      )}
+
+                      {/* Custom Category Banner */}
+                      {(msg.analysis.action === 'create_custom_category' ||
+                        msg.analysis.action === 'append_custom_category') && (
+                        <div className="p-2.5 rounded-lg bg-blue-50 border border-blue-200 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#0B2147]">
+                              <Table2 className="w-3.5 h-3.5" />
+                              {msg.analysis.action === 'create_custom_category'
+                                ? lang === 'tr'
+                                  ? 'Yeni Özel Kategori'
+                                  : 'New Custom Category'
+                                : lang === 'tr'
+                                ? 'Mevcut Özel Kategoriye Ekle'
+                                : 'Append to Custom Category'}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-white border border-blue-200 text-[10.5px] font-bold text-[#0B2147]">
+                              {(msg.analysis.customRows || []).length}{' '}
+                              {lang === 'tr' ? 'satır' : 'rows'}
+                            </span>
+                          </div>
+                          {msg.analysis.action === 'create_custom_category' && (
+                            <input
+                              type="text"
+                              disabled={msg.committed}
+                              value={msg.analysis.customCategoryName || ''}
+                              onChange={(e) =>
+                                updateAnalysisField(msg.id, { customCategoryName: e.target.value })
+                              }
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-blue-300 bg-white font-bold text-[#0B2147] text-xs"
+                            />
+                          )}
+                          {msg.analysis.customColumns && msg.analysis.customColumns.length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {msg.analysis.customColumns.map((c) => (
+                                <span
+                                  key={c}
+                                  className="px-2 py-0.5 rounded bg-white border border-blue-200 text-[10px] font-semibold text-slate-700"
+                                >
+                                  {c}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Standard Import Header Controls */}
+                      {(msg.analysis.action === 'import_standard' ||
+                        (msg.analysis.action === 'rename_and_import' &&
+                          msg.analysis.items.length > 0)) && (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-[11px]">
+                              {msg.analysis.items.length} {lang === 'tr' ? 'kayıt' : 'records'}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold text-[10.5px]">
+                              {msg.analysis.engine === 'gemini-ai'
+                                ? 'Gemini AI'
+                                : 'Türkçe Akıllı Motor'}
+                            </span>
+                          </div>
+                          <select
+                            value={msg.analysis.target}
+                            disabled={msg.committed}
+                            onChange={(e) =>
+                              updateAnalysisField(msg.id, {
+                                target: e.target.value as ImportEntityType,
+                              })
+                            }
+                            className="border border-slate-300 rounded-lg px-2.5 py-1 text-[11px] font-bold text-[#0B2147] bg-white"
+                          >
+                            {(Object.keys(categoryLabelsMap) as ImportEntityType[]).map((k) => (
+                              <option key={k} value={k}>
+                                {categoryLabelsMap[k]}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
 
                       {msg.analysis.appliedRules.length > 0 && (
                         <div className="flex flex-wrap gap-1.5">
@@ -466,75 +652,118 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
                       )}
 
                       {/* Append vs Replace */}
-                      {!msg.committed && (
-                        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-slate-100 border border-slate-200">
-                          <button
-                            type="button"
-                            onClick={() => updateAnalysisField(msg.id, { mode: 'append' })}
-                            className={`py-1 rounded text-[11px] font-bold transition-colors ${
-                              msg.analysis.mode === 'append'
-                                ? 'bg-[#0B2147] text-white'
-                                : 'text-slate-600'
-                            }`}
-                          >
-                            {lang === 'tr' ? 'Mevcut Listeye Ekle' : 'Append'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateAnalysisField(msg.id, { mode: 'replace' })}
-                            className={`py-1 rounded text-[11px] font-bold transition-colors ${
-                              msg.analysis.mode === 'replace'
-                                ? 'bg-[#A81B33] text-white'
-                                : 'text-slate-600'
-                            }`}
-                          >
-                            {lang === 'tr' ? 'Listeyi Değiştir' : 'Replace'}
-                          </button>
+                      {!msg.committed &&
+                        msg.analysis.action !== 'rename_category' &&
+                        msg.analysis.action !== 'create_custom_category' && (
+                          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-slate-100 border border-slate-200">
+                            <button
+                              type="button"
+                              onClick={() => updateAnalysisField(msg.id, { mode: 'append' })}
+                              className={`py-1 rounded text-[11px] font-bold transition-colors ${
+                                msg.analysis.mode === 'append'
+                                  ? 'bg-[#0B2147] text-white'
+                                  : 'text-slate-600'
+                              }`}
+                            >
+                              {lang === 'tr' ? 'Mevcut Listeye Ekle' : 'Append'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateAnalysisField(msg.id, { mode: 'replace' })}
+                              className={`py-1 rounded text-[11px] font-bold transition-colors ${
+                                msg.analysis.mode === 'replace'
+                                  ? 'bg-[#A81B33] text-white'
+                                  : 'text-slate-600'
+                              }`}
+                            >
+                              {lang === 'tr' ? 'Listeyi Değiştir' : 'Replace'}
+                            </button>
+                          </div>
+                        )}
+
+                      {/* Standard Preview Table */}
+                      {msg.analysis.items.length > 0 && (
+                        <div className="border border-slate-200 rounded-lg overflow-x-auto">
+                          <table className="w-full text-left border-collapse text-[11px]">
+                            <thead>
+                              <tr className="bg-slate-50 border-b border-slate-200 text-slate-500">
+                                {ENTITY_COLUMNS[msg.analysis.target].previewCols.map((col) => (
+                                  <th key={col.key} className="py-1.5 px-2 font-bold whitespace-nowrap">
+                                    {lang === 'tr' ? col.labelTr : col.labelEn}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {msg.analysis.items.slice(0, 5).map((row, idx) => (
+                                <tr key={idx}>
+                                  {ENTITY_COLUMNS[msg.analysis!.target].previewCols.map((col) => (
+                                    <td
+                                      key={col.key}
+                                      className="py-1.5 px-2 text-slate-800 whitespace-nowrap"
+                                    >
+                                      {String(row[col.key] ?? '—') || '—'}
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
                         </div>
                       )}
 
-                      {/* Preview Table */}
-                      <div className="border border-slate-200 rounded-lg overflow-x-auto">
-                        <table className="w-full text-left border-collapse text-[11px]">
-                          <thead>
-                            <tr className="bg-slate-50 border-b border-slate-200 text-slate-500">
-                              {ENTITY_COLUMNS[msg.analysis.target].previewCols.map((col) => (
-                                <th key={col.key} className="py-1.5 px-2 font-bold whitespace-nowrap">
-                                  {lang === 'tr' ? col.labelTr : col.labelEn}
-                                </th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {msg.analysis.items.slice(0, 5).map((row, idx) => (
-                              <tr key={idx}>
-                                {ENTITY_COLUMNS[msg.analysis!.target].previewCols.map((col) => (
-                                  <td
-                                    key={col.key}
-                                    className="py-1.5 px-2 text-slate-800 whitespace-nowrap"
-                                  >
-                                    {String(row[col.key] ?? '—') || '—'}
-                                  </td>
+                      {/* Custom Category Preview Table */}
+                      {msg.analysis.customRows &&
+                        msg.analysis.customRows.length > 0 &&
+                        msg.analysis.customColumns && (
+                          <div className="border border-slate-200 rounded-lg overflow-x-auto">
+                            <table className="w-full text-left border-collapse text-[11px]">
+                              <thead>
+                                <tr className="bg-slate-50 border-b border-slate-200 text-slate-500">
+                                  {msg.analysis.customColumns.slice(0, 6).map((col) => (
+                                    <th key={col} className="py-1.5 px-2 font-bold whitespace-nowrap">
+                                      {col}
+                                    </th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {msg.analysis.customRows.slice(0, 5).map((row, idx) => (
+                                  <tr key={idx}>
+                                    {msg.analysis!.customColumns!.slice(0, 6).map((col) => (
+                                      <td
+                                        key={col}
+                                        className="py-1.5 px-2 text-slate-800 whitespace-nowrap"
+                                      >
+                                        {row[col] || '—'}
+                                      </td>
+                                    ))}
+                                  </tr>
                                 ))}
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
 
                       <div className="flex flex-wrap items-center justify-end gap-2">
                         {msg.committed ? (
                           <>
                             <span className="inline-flex items-center gap-1 text-emerald-700 font-bold text-[11px]">
                               <CheckCircle2 className="w-3.5 h-3.5" />
-                              {lang === 'tr' ? 'Siteye Yerleştirildi' : 'Committed'}
+                              {lang === 'tr' ? 'Uygulandı' : 'Applied'}
                             </span>
                             <button
                               type="button"
-                              onClick={() => onNavigate(TARGET_ROUTES[msg.analysis!.target])}
+                              onClick={() => onNavigate(getModuleRoute(msg))}
                               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0B2147] text-white text-[11px] font-bold"
                             >
-                              {lang === 'tr' ? 'İlgili Modüle Git' : 'Open Module'}
+                              {msg.createdCustomId
+                                ? lang === 'tr'
+                                  ? 'Yeni Kategoriye Git'
+                                  : 'Open Category'
+                                : lang === 'tr'
+                                ? 'İlgili Modüle Git'
+                                : 'Open Module'}
                               <ArrowRight className="w-3 h-3" />
                             </button>
                           </>
@@ -551,8 +780,8 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
                                 ? 'Kaydediliyor...'
                                 : 'Saving...'
                               : lang === 'tr'
-                              ? 'Onayla ve Siteye Yerleştir'
-                              : 'Confirm & Place in Portal'}
+                              ? 'Onayla ve Uygula'
+                              : 'Confirm & Apply'}
                           </button>
                         )}
                       </div>
@@ -605,8 +834,8 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
                 }}
                 placeholder={
                   lang === 'tr'
-                    ? 'Örn: "54 ABC 123 plakalı araç Ahmet Yılmaz ile Sakarya’dan İstanbul’a 20 ton yük taşıyor, navlun 35.000 TL" veya ekli dosya için talimat yazın...'
-                    : 'Describe records or instructions for your attached file...'
+                    ? 'Örn: "Aktif Seferler adını Kasım Ayı Seferleri yap" veya "Kasım Ayı Seferleri adında yeni kategori oluştur" veya doğrudan veri yazın...'
+                    : 'Rename categories, create new custom categories, or paste/upload records...'
                 }
                 className="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white focus:outline-none focus:border-[#0B2147] resize-none"
               />
@@ -624,11 +853,11 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
         </div>
       </div>
 
-      {/* Optional Gemini AI API Settings Modal */}
+      {/* Gemini AI API Settings Modal */}
       <Modal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
-        title={lang === 'tr' ? 'Opsiyonel Gemini AI API Ayarları' : 'Optional Gemini AI API Settings'}
+        title={lang === 'tr' ? 'Google AI Studio · Gemini API Ayarları' : 'Gemini AI API Settings'}
       >
         <form
           onSubmit={async (e) => {
@@ -640,9 +869,18 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
         >
           <p className="text-slate-600 leading-relaxed">
             {lang === 'tr'
-              ? 'Yerel Türkçe Akıllı Motor ücretsiz ve anahtarsız çalışır. İsterseniz Google AI Studio üzerinden ücretsiz Gemini API anahtarı ekleyerek çok karmaşık serbest metinleri de analiz ettirebilirsiniz.'
-              : 'The local Turkish Smart Engine works free with no key. Optionally add a free Google AI Studio Gemini API key for complex unstructured prompts.'}
+              ? 'Google AI Studio hesabınızdan aldığınız Gemini API anahtarını buraya girerek tüm Türkçe komutları ve karmaşık Excel tablolarını doğrudan Gemini yapay zekâsına yorumlatabilirsiniz.'
+              : 'Connect your Google AI Studio Gemini API key to interpret complex Turkish prompts and spreadsheets with Gemini.'}{' '}
+            <a
+              href="https://aistudio.google.com/apikey"
+              target="_blank"
+              rel="noreferrer"
+              className="text-[#0B2147] font-bold underline"
+            >
+              aistudio.google.com/apikey
+            </a>
           </p>
+
           <label className="flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
             <input
               type="checkbox"
@@ -652,6 +890,20 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
             />
             <span>{lang === 'tr' ? 'Gemini AI Motorunu Etkinleştir' : 'Enable Gemini AI Engine'}</span>
           </label>
+
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">Model</label>
+            <select
+              value={cfgForm.model || 'gemini-2.5-flash'}
+              onChange={(e) => setCfgForm({ ...cfgForm, model: e.target.value })}
+              className="w-full border border-slate-300 rounded-lg px-3 py-2 font-semibold bg-white"
+            >
+              <option value="gemini-2.5-flash">gemini-2.5-flash (Önerilen · Hızlı & Ücretsiz Kota)</option>
+              <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (Ultra Hızlı)</option>
+              <option value="gemini-2.5-pro">gemini-2.5-pro (En Güçlü Analiz)</option>
+            </select>
+          </div>
+
           <div>
             <label className="block font-bold text-slate-700 mb-1">Gemini API Key</label>
             <input
@@ -662,30 +914,59 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
               className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
             />
           </div>
-          <div>
-            <label className="block font-bold text-slate-700 mb-1">Model</label>
-            <input
-              type="text"
-              value={cfgForm.model}
-              onChange={(e) => setCfgForm({ ...cfgForm, model: e.target.value })}
-              placeholder="gemini-2.5-flash"
-              className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
-            />
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
+
+          {testResult && (
+            <div
+              className={`p-2.5 rounded-lg border font-semibold ${
+                testResult.ok
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : 'bg-red-50 border-red-200 text-red-700'
+              }`}
+            >
+              {testResult.msg}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
             <button
               type="button"
-              onClick={() => setSettingsOpen(false)}
-              className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold"
+              disabled={testingApi}
+              onClick={async () => {
+                setTestingApi(true);
+                const res = await testGeminiConnection(cfgForm.geminiApiKey, cfgForm.model);
+                setTestResult({
+                  ok: res.ok,
+                  msg: lang === 'tr' ? res.messageTr : res.messageEn,
+                });
+                setTestingApi(false);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0B2147] font-bold"
             >
-              {lang === 'tr' ? 'İptal' : 'Cancel'}
+              <Wifi className="w-3.5 h-3.5" />
+              {testingApi
+                ? lang === 'tr'
+                  ? 'Test Ediliyor...'
+                  : 'Testing...'
+                : lang === 'tr'
+                ? 'Bağlantıyı Test Et'
+                : 'Test Connection'}
             </button>
-            <button
-              type="submit"
-              className="px-4 py-2 rounded-lg bg-[#0B2147] hover:bg-[#13346B] text-white font-bold"
-            >
-              {lang === 'tr' ? 'Kaydet' : 'Save'}
-            </button>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(false)}
+                className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold"
+              >
+                {lang === 'tr' ? 'İptal' : 'Cancel'}
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-lg bg-[#0B2147] hover:bg-[#13346B] text-white font-bold"
+              >
+                {lang === 'tr' ? 'Kaydet' : 'Save'}
+              </button>
+            </div>
           </div>
         </form>
       </Modal>

@@ -7,6 +7,7 @@ import {
   AiConfig,
   CompanyProfile,
   ComplianceItem,
+  CustomCategory,
   DashboardSnapshot,
   Language,
   NavRoute,
@@ -46,6 +47,10 @@ const TrioTrackingView = lazy(() =>
 
 const DataHubView = lazy(() =>
   import('./views/DataHubView').then((m) => ({ default: m.DataHubView }))
+);
+
+const CustomCategoryView = lazy(() =>
+  import('./views/CustomCategoryView').then((m) => ({ default: m.CustomCategoryView }))
 );
 
 const DEFAULT_TRIO_CONFIG: TrioConfig = {
@@ -93,6 +98,18 @@ export function ProtectedDashboard() {
   const snapshotRef = useRef<DashboardSnapshot | null>(null);
 
   const t = translations[lang];
+
+  const effectiveT = useMemo(() => {
+    const overrides = snapshot?.categoryLabels;
+    if (!overrides || Object.keys(overrides).length === 0) return t;
+    return {
+      ...t,
+      nav: {
+        ...t.nav,
+        ...overrides,
+      },
+    } as typeof t;
+  }, [t, snapshot?.categoryLabels]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -204,6 +221,12 @@ export function ProtectedDashboard() {
     if (!snapshot) return 0;
     return snapshot.parts.filter((p) => p.stock <= p.minStock).length;
   }, [snapshot]);
+
+  const activeCustomCategory = useMemo(() => {
+    if (!snapshot || !activeRoute.startsWith('custom:')) return null;
+    const id = activeRoute.slice('custom:'.length);
+    return (snapshot.customCategories || []).find((c) => c.id === id) || null;
+  }, [snapshot, activeRoute]);
 
   // --- Shipments CRUD ---
   const handleCreateShipment = async (e: React.FormEvent) => {
@@ -822,6 +845,107 @@ export function ProtectedDashboard() {
     else if (target === 'parts') await handleImportParts(items as unknown as SparePart[], mode);
   };
 
+  // --- Category Renaming & Dynamic Custom Categories ---
+  const handleRenameCategory = async (navKey: string, newLabel: string) => {
+    if (!snapshotRef.current) return;
+    const clean = newLabel.trim();
+    if (!clean) return;
+    const nextLabels = { ...(snapshotRef.current.categoryLabels || {}), [navKey]: clean };
+    await persistSnapshot({ ...snapshotRef.current, categoryLabels: nextLabels });
+    notify(
+      lang === 'tr'
+        ? `Kategori adı "${clean}" olarak güncellendi.`
+        : `Category renamed to "${clean}".`
+    );
+  };
+
+  const handleResetCategoryLabels = async () => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({ ...snapshotRef.current, categoryLabels: {} });
+    notify(
+      lang === 'tr'
+        ? 'Tüm kategori isimleri varsayılana sıfırlandı.'
+        : 'All category names reset to default.'
+    );
+  };
+
+  const handleCreateCustomCategory = async (
+    name: string,
+    columns: string[],
+    rows: Array<Record<string, string>>
+  ): Promise<string> => {
+    if (!snapshotRef.current) return '';
+    const now = new Date().toISOString();
+    const id = `cat-${Date.now()}`;
+    const created: CustomCategory = {
+      id,
+      name: name.trim(),
+      columns: columns.length > 0 ? columns : ['Açıklama'],
+      rows,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const existing = snapshotRef.current.customCategories || [];
+    await persistSnapshot({
+      ...snapshotRef.current,
+      customCategories: [...existing, created],
+    });
+    notify(
+      lang === 'tr'
+        ? `"${created.name}" özel kategorisi oluşturuldu.`
+        : `Custom category "${created.name}" created.`
+    );
+    return id;
+  };
+
+  const handleUpdateCustomCategory = async (id: string, patch: Partial<CustomCategory>) => {
+    if (!snapshotRef.current) return;
+    const existing = snapshotRef.current.customCategories || [];
+    const next = existing.map((c) =>
+      c.id === id ? { ...c, ...patch, id: c.id, updatedAt: new Date().toISOString() } : c
+    );
+    await persistSnapshot({ ...snapshotRef.current, customCategories: next });
+    notify(lang === 'tr' ? 'Özel kategori güncellendi.' : 'Custom category updated.');
+  };
+
+  const handleDeleteCustomCategory = async (id: string) => {
+    if (!snapshotRef.current) return;
+    const existing = snapshotRef.current.customCategories || [];
+    const next = existing.filter((c) => c.id !== id);
+    await persistSnapshot({ ...snapshotRef.current, customCategories: next });
+    if (activeRoute === `custom:${id}`) {
+      setActiveRoute('dashboard');
+    }
+    notify(lang === 'tr' ? 'Özel kategori silindi.' : 'Custom category deleted.');
+  };
+
+  const handleAppendCustomCategory = async (
+    id: string,
+    columns: string[],
+    rows: Array<Record<string, string>>,
+    mode: 'append' | 'replace'
+  ) => {
+    if (!snapshotRef.current) return;
+    const existing = snapshotRef.current.customCategories || [];
+    const next = existing.map((c) => {
+      if (c.id !== id) return c;
+      const mergedCols = Array.from(new Set([...c.columns, ...columns]));
+      const nextRows = mode === 'replace' ? rows : [...rows, ...c.rows];
+      return {
+        ...c,
+        columns: mergedCols,
+        rows: nextRows,
+        updatedAt: new Date().toISOString(),
+      };
+    });
+    await persistSnapshot({ ...snapshotRef.current, customCategories: next });
+    notify(
+      lang === 'tr'
+        ? `${rows.length} kayıt özel kategoriye aktarıldı.`
+        : `${rows.length} records added to custom category.`
+    );
+  };
+
   const handleExportFullExcel = () => {
     if (!snapshotRef.current) return;
     exportFullOperationsWorkbook(snapshotRef.current, lang);
@@ -847,7 +971,7 @@ export function ProtectedDashboard() {
     lang === 'tr' ? snapshot.companyProfile.managerRoleTr : snapshot.companyProfile.managerRoleEn;
 
   return (
-    <LanguageContext.Provider value={{ lang, setLang, t }}>
+    <LanguageContext.Provider value={{ lang, setLang, t: effectiveT }}>
       <div className="min-h-screen flex bg-[#F1F5F9] text-slate-900">
         <Sidebar
           activeRoute={activeRoute}
@@ -860,6 +984,7 @@ export function ProtectedDashboard() {
           managerName={snapshot.companyProfile.managerName}
           managerRole={managerRole}
           logoUrl={logoUrl}
+          customCategories={snapshot.customCategories || []}
           activeTrucksCount={snapshot.vehicles.filter((v) => v.status === 'on_road').length}
           totalTrucksCount={snapshot.vehicles.length}
           onLogout={handleLogout}
@@ -874,6 +999,7 @@ export function ProtectedDashboard() {
             shipments={snapshot.shipments}
             vehicles={snapshot.vehicles}
             parts={snapshot.parts}
+            customCategories={snapshot.customCategories || []}
             managerName={snapshot.companyProfile.managerName}
             managerRole={managerRole}
             saveState={saveState}
@@ -1025,9 +1151,31 @@ export function ProtectedDashboard() {
                     parts: snapshot.parts.length,
                   }}
                   aiConfig={snapshot.aiConfig || DEFAULT_AI_CONFIG}
+                  customCategories={snapshot.customCategories || []}
+                  categoryLabels={snapshot.categoryLabels || {}}
                   onCommitImport={handleCommitDataHubImport}
+                  onRenameCategory={handleRenameCategory}
+                  onResetCategoryLabels={handleResetCategoryLabels}
+                  onCreateCustomCategory={handleCreateCustomCategory}
+                  onAppendCustomCategory={handleAppendCustomCategory}
                   onSaveAiConfig={handleSaveAiConfig}
                   onNavigate={setActiveRoute}
+                />
+              </Suspense>
+            )}
+
+            {activeCustomCategory && (
+              <Suspense
+                fallback={
+                  <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+                    {lang === 'tr' ? 'Kategori yükleniyor...' : 'Loading category...'}
+                  </div>
+                }
+              >
+                <CustomCategoryView
+                  category={activeCustomCategory}
+                  onUpdateCategory={handleUpdateCustomCategory}
+                  onDeleteCategory={handleDeleteCustomCategory}
                 />
               </Suspense>
             )}

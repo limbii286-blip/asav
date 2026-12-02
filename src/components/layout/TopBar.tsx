@@ -11,7 +11,7 @@ import {
   LogOut,
   FileSpreadsheet,
 } from 'lucide-react';
-import { NavRoute, OperationalAlert, Shipment, SparePart, Vehicle } from '../../types';
+import { CustomCategory, NavRoute, OperationalAlert, Shipment, SparePart, Vehicle } from '../../types';
 import { useLanguage } from '../../i18n/translations';
 
 interface TopBarProps {
@@ -22,6 +22,7 @@ interface TopBarProps {
   shipments: Shipment[];
   vehicles: Vehicle[];
   parts: SparePart[];
+  customCategories?: CustomCategory[];
   managerName: string;
   managerRole: string;
   saveState: 'idle' | 'saving' | 'saved';
@@ -38,6 +39,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   shipments,
   vehicles,
   parts,
+  customCategories = [],
   managerName,
   managerRole,
   saveState,
@@ -100,7 +102,12 @@ export const TopBar: React.FC<TopBarProps> = ({
   }, [lang]);
 
   const routeTitle = useMemo(() => {
-    const map: Record<NavRoute, string> = {
+    if (activeRoute.startsWith('custom:')) {
+      const id = activeRoute.slice('custom:'.length);
+      const found = customCategories.find((c) => c.id === id);
+      return found ? found.name : lang === 'tr' ? 'Özel Kategori' : 'Custom Category';
+    }
+    const map: Record<string, string> = {
       dashboard: t.nav.dashboard,
       'transport-shipments': `${t.nav.transport} / ${t.nav.transportShipments}`,
       'transport-fleet': `${t.nav.transport} / ${t.nav.transportFleet}`,
@@ -116,8 +123,8 @@ export const TopBar: React.FC<TopBarProps> = ({
       'data-hub': t.nav.dataHub,
       settings: t.nav.settings,
     };
-    return map[activeRoute];
-  }, [activeRoute, t]);
+    return map[activeRoute] || t.nav.dashboard;
+  }, [activeRoute, t, customCategories, lang]);
 
   const searchResults = useMemo(() => {
     const q = query.trim().toLowerCase();

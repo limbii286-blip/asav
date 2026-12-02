@@ -8,6 +8,7 @@ import {
   Landmark,
   Wrench,
   Sparkles,
+  Table2,
   Settings,
   ChevronRight,
   ChevronDown,
@@ -15,7 +16,7 @@ import {
   X,
   LogOut,
 } from 'lucide-react';
-import { NavRoute } from '../../types';
+import { CustomCategory, NavRoute } from '../../types';
 import { useLanguage } from '../../i18n/translations';
 import { AsavLogo } from '../brand/AsavLogo';
 
@@ -30,6 +31,7 @@ interface SidebarProps {
   managerName?: string;
   managerRole?: string;
   logoUrl?: string;
+  customCategories?: CustomCategory[];
   activeTrucksCount: number;
   totalTrucksCount: number;
   onLogout: () => void;
@@ -46,6 +48,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   managerName,
   managerRole,
   logoUrl,
+  customCategories = [],
   activeTrucksCount,
   totalTrucksCount,
   onLogout,
@@ -292,6 +295,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           )}
         </div>
+
+        {/* Özel Kategoriler (Dynamic Custom Categories) */}
+        {customCategories.length > 0 && (
+          <div className="pt-2 border-t border-white/10 mt-2 space-y-1">
+            <div className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              {lang === 'tr' ? 'Özel Kategoriler' : 'Custom Categories'}
+            </div>
+            {customCategories.map((cat) => (
+              <button
+                key={cat.id}
+                onClick={() => handleNav(`custom:${cat.id}`)}
+                className={navItemClass(activeRoute === `custom:${cat.id}`)}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Table2 className="w-4 h-4 shrink-0 text-sky-300" />
+                  <span className="truncate">{cat.name}</span>
+                </span>
+                <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-white/10 text-slate-200 tabular-nums shrink-0">
+                  {cat.rows.length}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Veri Yükleme & AI */}
         <div className="pt-2 border-t border-white/10 mt-2 space-y-1">

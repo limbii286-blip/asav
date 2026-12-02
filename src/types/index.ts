@@ -14,7 +14,8 @@ export type NavRoute =
   | 'parts-mechanical'
   | 'parts-requests'
   | 'data-hub'
-  | 'settings';
+  | 'settings'
+  | `custom:${string}`;
 
 export type ShipmentStatus = 'in_transit' | 'loading' | 'customs' | 'delayed' | 'delivered';
 export type VehicleStatus = 'on_road' | 'loading' | 'maintenance' | 'idle';
@@ -82,6 +83,18 @@ export interface AiConfig {
   geminiApiKey: string;
   model: string;
 }
+
+export interface CustomCategory {
+  id: string;
+  name: string;
+  description?: string;
+  columns: string[];
+  rows: Array<Record<string, string>>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CategoryLabelOverrides = Partial<Record<string, string>>;
 
 export interface Personnel {
   id: string;
@@ -223,6 +236,8 @@ export interface DashboardSnapshot {
   warningDaysThreshold: number;
   trioConfig?: TrioConfig;
   aiConfig?: AiConfig;
+  categoryLabels?: CategoryLabelOverrides;
+  customCategories?: CustomCategory[];
   shipments: Shipment[];
   vehicles: Vehicle[];
   personnel: Personnel[];

@@ -26,6 +26,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     activeRoute === 'insurance' ||
     activeRoute === 'tax-sgk' ||
     activeRoute.startsWith('parts-') ||
+    activeRoute === 'data-hub' ||
+    activeRoute.startsWith('custom:') ||
     activeRoute === 'settings';
 
   const items: Array<{
