@@ -1,0 +1,214 @@
+export type Language = 'tr' | 'en';
+
+export type NavRoute =
+  | 'dashboard'
+  | 'transport-shipments'
+  | 'transport-fleet'
+  | 'transport-routes'
+  | 'payments'
+  | 'personnel'
+  | 'insurance'
+  | 'tax-sgk'
+  | 'parts-filters'
+  | 'parts-mechanical'
+  | 'parts-requests'
+  | 'settings';
+
+export type ShipmentStatus = 'in_transit' | 'loading' | 'customs' | 'delayed' | 'delivered';
+export type VehicleStatus = 'on_road' | 'loading' | 'maintenance' | 'idle';
+export type PersonnelRole = 'driver' | 'mechanic' | 'operations';
+export type PersonnelStatus = 'on_trip' | 'resting' | 'available' | 'on_leave';
+export type PaymentDirection = 'receivable' | 'payable';
+export type PaymentCategory = 'freight_income' | 'fuel' | 'parts_supply' | 'maintenance' | 'toll_hgs';
+export type PaymentStatus = 'paid' | 'pending' | 'overdue';
+export type ComplianceType = 'tuvturk' | 'kasko' | 'trafik' | 'cmr' | 'egzoz';
+export type TaxCategory = 'sgk' | 'kdv' | 'muhtasar' | 'mtv' | 'gecici';
+export type TaxStatus = 'paid' | 'approved' | 'preparing' | 'overdue';
+export type PartCategory = 'filter' | 'brake' | 'engine' | 'drivetrain';
+export type PartRequestStatus = 'pending' | 'installing' | 'completed';
+export type AlertSeverity = 'critical' | 'warning' | 'info';
+
+export interface Shipment {
+  id: string;
+  plate: string;
+  tractorModel: string;
+  driverName: string;
+  origin: string;
+  destination: string;
+  cargo: string;
+  weightTons: number;
+  progressPct: number;
+  eta: string;
+  departureTime: string;
+  status: ShipmentStatus;
+  distanceKm: number;
+  freightAmountTry: number;
+  notes: string;
+}
+
+export interface Vehicle {
+  id: string;
+  plate: string;
+  trailerPlate: string;
+  model: string;
+  year: number;
+  status: VehicleStatus;
+  driverName: string;
+  odometerKm: number;
+  nextServiceKm: number;
+  fuelAvgL100: number;
+  currentLocation: string;
+  assignedRoute: string;
+}
+
+export interface Personnel {
+  id: string;
+  name: string;
+  role: PersonnelRole;
+  phone: string;
+  assignedPlate: string;
+  status: PersonnelStatus;
+  srcExpiry: string;
+  psikoteknikExpiry: string;
+  weeklyDriveHours: number;
+  maxDriveHours: number;
+  rating: number;
+}
+
+export interface PaymentItem {
+  id: string;
+  invoiceNo: string;
+  counterparty: string;
+  category: PaymentCategory;
+  direction: PaymentDirection;
+  dueDate: string;
+  amountTry: number;
+  status: PaymentStatus;
+}
+
+export interface ComplianceItem {
+  id: string;
+  plate: string;
+  vehicleModel: string;
+  type: ComplianceType;
+  provider: string;
+  policyNo: string;
+  expiryDate: string;
+  daysRemaining: number;
+  annualCostTry: number;
+  renewalScheduled: boolean;
+}
+
+export interface TaxSgkItem {
+  id: string;
+  code: string;
+  titleTr: string;
+  titleEn: string;
+  category: TaxCategory;
+  period: string;
+  dueDate: string;
+  daysRemaining: number;
+  amountTry: number;
+  status: TaxStatus;
+}
+
+export interface SparePart {
+  id: string;
+  sku: string;
+  nameTr: string;
+  nameEn: string;
+  category: PartCategory;
+  compatibleModels: string;
+  stock: number;
+  minStock: number;
+  unitPriceTry: number;
+  binLocation: string;
+  lastRestocked: string;
+}
+
+export interface PartRequest {
+  id: string;
+  ticketNo: string;
+  plate: string;
+  partSku: string;
+  partNameTr: string;
+  partNameEn: string;
+  qty: number;
+  mechanic: string;
+  requestDate: string;
+  status: PartRequestStatus;
+}
+
+export interface OperationalAlert {
+  id: string;
+  severity: AlertSeverity;
+  domain: string;
+  titleTr: string;
+  titleEn: string;
+  detailTr: string;
+  detailEn: string;
+  timestamp: string;
+  targetRoute: NavRoute;
+}
+
+export interface MonthlyPerfPoint {
+  monthTr: string;
+  monthEn: string;
+  revenueTryK: number;
+  fuelCostTryK: number;
+  maintenanceCostTryK: number;
+  trips: number;
+}
+
+export interface DispatchScheduleItem {
+  id: string;
+  time: string;
+  plate: string;
+  route: string;
+  driver: string;
+  bay: string;
+  status: 'departed' | 'loading' | 'scheduled';
+}
+
+export interface RouteCorridor {
+  id: string;
+  name: string;
+  origin: string;
+  destination: string;
+  distanceKm: number;
+  avgTransitHours: number;
+  activeTrucks: number;
+  weeklyTrips: number;
+  onTimePct: number;
+  fromCoords: [number, number];
+  toCoords: [number, number];
+}
+
+export interface CompanyProfile {
+  legalName: string;
+  taxOfficeId: string;
+  hubAddress: string;
+  transportLicense: string;
+  managerName: string;
+  managerRoleTr: string;
+  managerRoleEn: string;
+  accessRoles: Array<{ role: string; access: string }>;
+}
+
+export interface DashboardSnapshot {
+  lastSavedAt: string;
+  companyProfile: CompanyProfile;
+  warningDaysThreshold: number;
+  shipments: Shipment[];
+  vehicles: Vehicle[];
+  personnel: Personnel[];
+  payments: PaymentItem[];
+  compliance: ComplianceItem[];
+  taxSgk: TaxSgkItem[];
+  parts: SparePart[];
+  partRequests: PartRequest[];
+  alerts: OperationalAlert[];
+  monthlyPerformance: MonthlyPerfPoint[];
+  schedule: DispatchScheduleItem[];
+  corridors: RouteCorridor[];
+}
