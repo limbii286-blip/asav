@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Home,
   Truck,
@@ -37,6 +37,46 @@ interface SidebarProps {
   totalTrucksCount: number;
   onLogout: () => void;
 }
+
+const SidebarShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const asideRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const aside = asideRef.current;
+    if (!aside) return;
+
+    const onWheel = (e: WheelEvent) => {
+      const nav = aside.querySelector('nav');
+      if (!nav || nav.scrollHeight <= nav.clientHeight) {
+        e.preventDefault();
+        return;
+      }
+      if (!nav.contains(e.target as Node)) {
+        e.preventDefault();
+        nav.scrollTop += e.deltaY;
+        return;
+      }
+      const atTop = e.deltaY < 0 && nav.scrollTop <= 0;
+      const atBottom =
+        e.deltaY > 0 && nav.scrollTop + nav.clientHeight >= nav.scrollHeight - 1;
+      if (atTop || atBottom) {
+        e.preventDefault();
+      }
+    };
+
+    aside.addEventListener('wheel', onWheel, { passive: false });
+    return () => aside.removeEventListener('wheel', onWheel);
+  }, []);
+
+  return (
+    <aside
+      ref={asideRef}
+      className="w-[268px] h-full flex flex-col bg-gradient-to-b from-[#0B2147] via-[#091C3D] to-[#06132B] text-white border-r border-white/10 select-none overscroll-contain"
+    >
+      {children}
+    </aside>
+  );
+};
 
 export const Sidebar: React.FC<SidebarProps> = ({
   activeRoute,
@@ -104,7 +144,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }`;
 
   const sidebarContent = (
-    <aside className="w-[268px] h-full flex flex-col bg-gradient-to-b from-[#0B2147] via-[#091C3D] to-[#06132B] text-white border-r border-white/10 select-none">
+    <SidebarShell>
       {/* Curved White ASAV Crest Pocket (Reference Image 1 Signature) */}
       <div className="relative bg-white pt-3 pb-4 px-4 rounded-br-[36px] shadow-lg">
         <button
@@ -131,7 +171,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Navigation List (Faithful to Wireframe Image 2) */}
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+      <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y px-3 py-4 space-y-1">
         {/* Ana Sayfa */}
         <button
           onClick={() => handleNav('dashboard')}
@@ -413,7 +453,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <span>{t.logout}</span>
         </button>
       </div>
-    </aside>
+    </SidebarShell>
   );
 
   return (
