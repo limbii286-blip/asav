@@ -5,6 +5,9 @@ import { ADMIN_EMAIL, ADMIN_UID, auth } from './firebase';
 
 const ProtectedDashboard = lazy(() => import('./ProtectedDashboard'));
 
+// Geçici erişim kilidi: Yönetici açılmasını söyleyene kadar tüm girişler kapalıdır.
+const PORTAL_ACCESS_LOCKED = true;
+
 type Lang = 'tr' | 'en';
 
 const copy = {
@@ -49,6 +52,17 @@ export function App() {
   const t = copy[lang];
 
   useEffect(() => {
+    if (PORTAL_ACCESS_LOCKED) {
+      signOut(auth).catch(() => {});
+      setAuthorized(false);
+      setAuthReady(true);
+      document.title = 'Yönetim Portalı · Erişime Kapalı';
+      if (window.location.pathname !== '/') {
+        window.history.replaceState(null, '', '/');
+      }
+      return;
+    }
+
     const fallbackTimer = setTimeout(() => setAuthReady(true), 4000);
     const unsub = onAuthStateChanged(auth, (user) => {
       clearTimeout(fallbackTimer);
@@ -74,6 +88,10 @@ export function App() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (PORTAL_ACCESS_LOCKED) {
+      setError('Sistem erişime geçici olarak kapatılmıştır. Yönetici onayı olmadan giriş yapılamaz.');
+      return;
+    }
     if (!password) {
       setError(t.invalidError);
       return;
@@ -114,7 +132,40 @@ export function App() {
     );
   }
 
-  if (authorized) {
+  if (PORTAL_ACCESS_LOCKED) {
+    return (
+      <div className="min-h-[100dvh] bg-gradient-to-br from-[#061228] via-[#0B2147] to-[#071633] flex flex-col items-center justify-center p-4">
+        <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200/20 overflow-hidden">
+          <div className="h-1.5 bg-gradient-to-r from-[#0B2147] via-[#A81B33] to-[#0B2147]" />
+          <div className="p-7 sm:p-8">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-red-50 border border-red-200 text-[#A81B33] text-[10.5px] font-bold tracking-wider uppercase">
+                <Lock className="w-3.5 h-3.5 text-[#A81B33]" />
+                ERİŞİM KİLİTLİ
+              </span>
+              <div className="w-10 h-10 rounded-xl bg-[#0B2147] text-white flex items-center justify-center shadow">
+                <Lock className="w-5 h-5" />
+              </div>
+            </div>
+
+            <h1 className="mt-5 text-xl font-extrabold text-slate-900 tracking-tight">
+              Sistem Geçici Olarak Erişime Kapalıdır
+            </h1>
+            <p className="mt-2 text-xs text-slate-600 leading-relaxed">
+              Yönetici tarafından erişim yeniden açılana kadar web sitesine giriş yapılamamaktadır.
+              Tüm veriler güvenle korunmaktadır.
+            </p>
+
+            <p className="mt-6 pt-4 border-t border-slate-100 text-[11px] text-center text-slate-400">
+              {t.footer}
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (authorized && !PORTAL_ACCESS_LOCKED) {
     return (
       <Suspense
         fallback={
