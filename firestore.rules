@@ -54,20 +54,17 @@ service cloud.firestore {
 
     // Main portal state document: single-admin read/write only.
     match /portal_state/main {
-      // TEMPORARY FULL LOCK (Geçici Tam Kilit): Restore to isAuthorizedAdmin() when portal is reopened.
-      allow read, write: if false;
+      allow read, write: if isAuthorizedAdmin();
     }
 
     // Portal image assets document: single-admin read/write only.
     match /portal_assets/images {
-      // TEMPORARY FULL LOCK (Geçici Tam Kilit): Restore to isAuthorizedAdmin() when portal is reopened.
-      allow read, write: if false;
+      allow read, write: if isAuthorizedAdmin();
     }
 
     // Default-deny catch-all: block all unauthenticated requests and all
     // access to any other collections, documents, or nested subcollections.
     match /{document=**} {
-      // TEMPORARY FULL LOCK (Geçici Tam Kilit): All other paths remain locked; restore specific rules to isAuthorizedAdmin() when reopened.
       allow read, write: if false;
     }
   }

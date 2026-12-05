@@ -5,8 +5,8 @@ import { ADMIN_EMAIL, ADMIN_UID, auth } from './firebase';
 
 const ProtectedDashboard = lazy(() => import('./ProtectedDashboard'));
 
-// Geçici erişim kilidi: Yönetici açılmasını söyleyene kadar tüm girişler kapalıdır.
-const PORTAL_ACCESS_LOCKED = true;
+// Geçici erişim kilidi: Yönetici onayı ile erişime açık.
+const PORTAL_ACCESS_LOCKED = false;
 
 type Lang = 'tr' | 'en';
 
